@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12161D">
+<meta name="robots" content="noindex">
+<title>Duoke</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="css/duoke.css">
+<link rel="stylesheet" href="css/host.css">
+</head>
+<body>
+<main id="joining">
+  <p class="mark"><svg viewBox="0 0 44 28" aria-hidden="true"><circle cx="14" cy="14" r="11.5"/><circle cx="30" cy="14" r="11.5"/></svg>Duoke</p>
+  <div class="middle">
+    <div class="scan">
+      <h1>Scan with<br>both phones</h1>
+      <a id="qr-link" target="_blank" rel="noopener" aria-label="Open the phone page"><svg id="qr" viewBox="0 0 33 33" role="img" aria-label="Code to scan with your phone" shape-rendering="crispEdges"><path d=""/></svg></a>
+      <p>Each phone becomes a microphone.<br>All the sound stays on this laptop.</p>
+      <p id="join-trouble" role="status" hidden>Can’t get online to connect phones. Trying again.</p>
+    </div>
+    <div class="seats">
+      <div class="seat" id="seat0"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="far" cx="100" cy="100" r="97"/><circle class="near" cx="100" cy="100" r="82"/><circle class="ring" cx="100" cy="100" r="66"/><g transform="translate(70 70) scale(2.5)"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></g></svg><h2 id="seat-name0">First singer</h2><p id="seat-status0">Waiting to scan</p></div>
+      <div class="seat" id="seat1"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="far" cx="100" cy="100" r="97"/><circle class="near" cx="100" cy="100" r="82"/><circle class="ring" cx="100" cy="100" r="66"/><g transform="translate(70 70) scale(2.5)"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></g></svg><h2 id="seat-name1">Second singer</h2><p id="seat-status1">Waiting to scan</p></div>
+    </div>
+  </div>
+  <div class="end"><button id="start" class="main" type="button" disabled>Start the sound test</button></div>
+</main>
+<main id="testing" hidden>
+  <header>
+    <div class="voice"><h2 id="name0"></h2><p class="note" id="note0">–</p><p id="status0"></p><p class="late" id="late0"></p></div>
+    <div class="say"><h1>Sound test</h1><p>Sing one at a time.<br>Only your own line should move.</p></div>
+    <div class="voice"><h2 id="name1"></h2><p class="note" id="note1">–</p><p id="status1"></p><p class="late" id="late1"></p></div>
+  </header>
+  <canvas id="chart" role="img" aria-label="Live pitch: a line for each voice against note names"></canvas>
+  <div class="tools">
+    <section><h2>Delay</h2><p id="delay-note" role="status"></p><div><button id="measure" type="button">Measure the delay</button></div></section>
+    <section><h2 id="voices-label">Voices through speakers</h2><p id="voices-note" role="status"></p><div><button id="voices" type="button" role="switch" aria-checked="false" aria-labelledby="voices-label"><span></span></button><input id="volume" type="range" min="0" max="100" value="60" aria-label="How loud the voices are"></div></section>
+    <section><h2>Results</h2><p>Paste them back to Claude</p><div><button id="copy" type="button">Copy results</button></div><textarea id="results-text" readonly hidden aria-label="Results to copy"></textarea></section>
+  </div>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/host.js"></script>
+</body>
+</html>

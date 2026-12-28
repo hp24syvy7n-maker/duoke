@@ -1,0 +1,19 @@
+@font-face{font-family:Geist;src:url(../fonts/geist-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Geist;src:url(../fonts/geist-latin-ext-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+:root{color-scheme:dark;--bg:#12161D;--raised:#1E242E;--rule:#3B4556;--faint:#556274;--soft:#9BA4B2;--text:#EEF1F5;--one:#8AE0C4;--two:#B794FF;--gold:#E0B95F;--on-one:#0D1F19;--on-two:#140D22}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:500 20px/1.4 Geist,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+h1,h2,p{margin:0;font-weight:500}
+button,input{font:inherit;color:inherit}
+button{border:0;border-radius:14px;background:var(--raised);height:58px;padding:0 28px;cursor:pointer;white-space:nowrap}
+button:hover{background:#28303C}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--one);color:var(--on-one);font-weight:600}
+button.main:hover{background:#A5EAD3}
+:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+.mark{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:600;letter-spacing:-.02em}
+.mark svg{height:26px;width:41px;fill:none;stroke-width:3.5}
+.mark circle:first-child{stroke:var(--one)}
+.mark circle:last-child{stroke:var(--two)}

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12161D">
+<meta name="robots" content="noindex">
+<title>Duoke mic</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="css/duoke.css">
+<link rel="stylesheet" href="css/mic.css">
+</head>
+<body>
+<main>
+  <form id="join" autocomplete="off">
+    <div class="stack">
+      <p class="mark"><svg viewBox="0 0 44 28" aria-hidden="true"><circle cx="14" cy="14" r="11.5"/><circle cx="30" cy="14" r="11.5"/></svg>Duoke</p>
+      <h1>What’s your name?</h1>
+      <label for="name"><span id="name-help">Shown on the laptop</span><input id="name" type="text" maxlength="14" autocapitalize="words" autocomplete="given-name" enterkeyhint="go" aria-describedby="name-help"></label>
+    </div>
+    <div class="foot">
+      <p>Your phone only listens. The music and your voices never play from it.</p>
+      <button id="go" class="main" type="submit">Turn on my mic</button>
+    </div>
+  </form>
+  <section id="singing" hidden>
+    <h1 id="who"></h1>
+    <svg id="mic" viewBox="0 0 334 334" role="img" aria-label="Microphone on">
+      <circle id="ring2" cx="167" cy="167" r="164"/><circle id="ring1" cx="167" cy="167" r="138"/><circle id="ring0" cx="167" cy="167" r="110"/>
+      <g transform="translate(119 119) scale(4)"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/><path id="slash" d="M3.5 3.5l17 17"/></g>
+    </svg>
+    <div class="foot">
+      <p id="status" role="status">Joining the laptop</p>
+      <button id="mute" type="button">Mute</button>
+    </div>
+  </section>
+  <section id="problem" hidden>
+    <div class="stack"><h1 id="problem-title"></h1><p id="problem-text"></p></div>
+    <div class="foot"><button id="again" class="main" type="button">Try again</button></div>
+  </section>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/mic.js"></script>
+</body>
+</html>
