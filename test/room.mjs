@@ -70,7 +70,7 @@ export async function room({ port, tag = 'a', airMs = 20, phones = 2, realServic
     page.on('console', (m) => m.type() === 'error' && page.problems.push(m.text()));
     return page;
   };
-  const laptop = await open({ PULSE_SINK: `speaker_${tag}` }, { viewport: { width: 1280, height: 800 } });
+  const laptop = await open({ PULSE_SINK: `speaker_${tag}` }, { viewport: { width: Number(process.env.WIDE ?? 1280), height: Number(process.env.HIGH ?? 800) } });
   await laptop.goto(base);
   await laptop.waitForFunction(() => document.getElementById('qr-link').href.includes('#'), null, { timeout: 20000 });
   const link = await laptop.getAttribute('#qr-link', 'href');

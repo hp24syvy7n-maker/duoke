@@ -82,3 +82,33 @@ test('a phone can keep up', () => {
   console.log(`  uses ${(share * 100).toFixed(1)}% of one core here`);
   assert.ok(share < 0.15);
 });
+
+test('during a song, the music is not taken for a voice', () => {
+  const rate = 48000;
+  const loudest = (x) => Math.max(...Array.from({ length: Math.floor(x.length / 960) }, (_, i) => Math.sqrt(x.subarray(i * 960, i * 960 + 960).reduce((s, v) => s + v * v, 0) / 960)));
+  const to = (x, db) => { const g = 10 ** (db / 20) / loudest(x); return x.map((v) => v * g); };
+  // The laptop's music, as a phone across the room hears it: a bass, a tune and some hiss.
+  const seconds = 40;
+  const bass = voice({ seconds, midi: (t) => [40, 45, 47, 45][Math.floor(t / 2) % 4], gain: 0.2, noise: 0 });
+  const tune = voice({ seconds, midi: (t) => [64, 67, 69, 71, 72, 71][Math.floor(t * 2) % 6], vowel: VOWELS.oo, gain: 0.3, noise: 0.02, seed: 5 });
+  const music = to(bass.map((v, i) => v + tune[i]), -45);
+  // Sings loudly, waits out a long instrumental, then sings a softer line.
+  const loud = to(voice({ seconds: 4, midi: 60, vibrato: 0.2, noise: 0 }), -20);
+  const soft = to(voice({ seconds: 3, midi: 57, vibrato: 0.2, noise: 0 }), -34);
+  const mix = music.slice();
+  loud.forEach((v, i) => (mix[5 * rate + i] += v));
+  soft.forEach((v, i) => (mix[34 * rate + i] += v));
+  const t = new PitchTracker(rate);
+  t.music = true;
+  let strays = 0, quiet = 0, right = 0, singing = 0;
+  for (let i = 0; i + 512 <= mix.length; i += 512) {
+    const { midi } = t.push(mix.slice(i, i + 512));
+    const at = (i + 512) / rate - t.lookback;
+    const want = at > 5.1 && at < 8.9 ? 60 : at > 34.1 && at < 36.9 ? 57 : null;
+    if (want) { singing++; if (midi !== null && Math.abs(midi - want) < 0.5) right++; }
+    else if (at < 4.9 || (at > 9.1 && at < 33.9) || at > 37.1) { quiet++; if (midi !== null) strays++; }
+  }
+  console.log(`  music alone: ${strays} of ${quiet} readings drawn; singing over it: ${right} of ${singing} right`);
+  assert.equal(strays, 0);
+  assert.ok(right / singing > 0.97);
+});

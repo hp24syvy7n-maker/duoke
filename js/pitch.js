@@ -10,6 +10,8 @@ const WEAK_MATCH = 0.3; // above this, there is no clear note
 const ABOVE_ROOM_DB = 8; // a voice must be this much louder than the room
 const QUIETEST_DB = -62;
 const BELOW_OWN_VOICE_DB = 26; // anything quieter than this is probably the other singer
+const BELOW_OWN_VOICE_MUSIC_DB = 20; // or, during a song, the music
+const QUIETEST_MUSIC_DB = -42; // until the singer has been heard
 
 export const hzToMidi = (hz) => 69 + 12 * Math.log2(hz / 440);
 export const midiToHz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -104,6 +106,7 @@ export class PitchTracker {
     this.quiet = []; // quietest level in each recent second
     this.ownVoice = -Infinity;
     this.everything = false; // true while beeps play, which are far quieter than singing
+    this.music = false; // true while a song plays out of the laptop
     this.recent = [];
   }
 
@@ -145,13 +148,14 @@ export class PitchTracker {
     }
     const last = this.quiet.length - 1;
     this.quiet[last] = Math.min(this.quiet[last], level);
-    this.ownVoice -= 0.3 * seconds;
+    this.ownVoice -= (this.music ? 0.1 : 0.3) * seconds; // instrumentals can be long
   }
 
   #gate() {
     const room = Math.min(...this.quiet);
-    const others = this.everything ? -Infinity : this.ownVoice - BELOW_OWN_VOICE_DB;
-    return Math.max(QUIETEST_DB, Math.min(room + ABOVE_ROOM_DB, -40), others);
+    const others = this.everything ? -Infinity : this.ownVoice - (this.music ? BELOW_OWN_VOICE_MUSIC_DB : BELOW_OWN_VOICE_DB);
+    const quietest = this.music && !this.everything ? QUIETEST_MUSIC_DB : QUIETEST_DB;
+    return Math.max(quietest, Math.min(room + ABOVE_ROOM_DB, -40), others);
   }
 
   // The middle of the last three answers, so one wrong reading never shows.

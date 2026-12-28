@@ -9,6 +9,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="css/duoke.css">
 <link rel="stylesheet" href="css/host.css">
+<link rel="stylesheet" href="css/songs.css">
 </head>
 <body>
 <main id="joining">
@@ -25,19 +26,91 @@
       <div class="seat" id="seat1"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="far" cx="100" cy="100" r="97"/><circle class="near" cx="100" cy="100" r="82"/><circle class="ring" cx="100" cy="100" r="66"/><g transform="translate(70 70) scale(2.5)"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></g></svg><h2 id="seat-name1">Second singer</h2><p id="seat-status1">Waiting to scan</p></div>
     </div>
   </div>
-  <div class="end"><button id="start" class="main" type="button" disabled>Start the sound test</button></div>
+  <div class="end"><button id="start" class="plain" type="button" disabled>Sound test</button><button id="choose" type="button">Choose a song</button></div>
 </main>
 <main id="testing" hidden>
   <header>
     <div class="voice"><h2 id="name0"></h2><p class="note" id="note0">–</p><p id="status0"></p><p class="late" id="late0"></p></div>
-    <div class="say"><h1>Sound test</h1><p>Sing one at a time.<br>Only your own line should move.</p></div>
+    <div class="say"><h1>Sound test</h1><p>Sing one at a time.<br>Only your own line should move.</p><button id="tested" type="button">Choose a song</button></div>
     <div class="voice"><h2 id="name1"></h2><p class="note" id="note1">–</p><p id="status1"></p><p class="late" id="late1"></p></div>
   </header>
   <canvas id="chart" role="img" aria-label="Live pitch: a line for each voice against note names"></canvas>
   <div class="tools">
     <section><h2>Delay</h2><p id="delay-note" role="status"></p><div><button id="measure" type="button">Measure the delay</button></div></section>
-    <section><h2 id="voices-label">Voices through speakers</h2><p id="voices-note" role="status"></p><div><button id="voices" type="button" role="switch" aria-checked="false" aria-labelledby="voices-label"><span></span></button><input id="volume" type="range" min="0" max="100" value="60" aria-label="How loud the voices are"></div></section>
+    <section><h2 id="voices-label">Voices through speakers</h2><p id="voices-note" role="status"></p><div><button id="voices" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="voices-label"><span></span></button><input id="volume" type="range" min="0" max="100" value="60" aria-label="How loud the voices are"></div></section>
     <section><h2>Results</h2><p>Paste them back to Claude</p><div><button id="copy" type="button">Copy results</button></div><textarea id="results-text" readonly hidden aria-label="Results to copy"></textarea></section>
+  </div>
+</main>
+<main id="choosing" hidden>
+  <div class="find">
+    <h1 class="unseen">Find a song</h1>
+    <form id="search" role="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5"/></svg><input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="Song, artist or YouTube link" aria-label="Song, artist or YouTube link"></form>
+    <div id="filters" role="group" aria-label="Show">
+      <button type="button" value="all" aria-pressed="true">Everything</button>
+      <button type="button" value="duets" aria-pressed="false">Two-part duets</button>
+      <button type="button" value="before" aria-pressed="false">Sung before</button>
+      <button type="button" value="files" aria-pressed="false">My own files</button>
+    </div>
+    <div class="results">
+      <div id="own-files" hidden><label class="button">Add songs from this laptop<input id="add-files" class="unseen" type="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac" multiple></label></div>
+      <section id="key-panel" hidden aria-labelledby="key-title">
+        <h2 id="key-title">Connect YouTube search</h2>
+        <p>Searching YouTube needs a free key from Google. It takes a few minutes, once, and you don’t need to pay for anything.</p>
+        <ol>
+          <li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Open YouTube Data API v3</a> and sign in with your Google account. Make a project if it asks for one, with any name, then click <b>Enable</b>.</li>
+          <li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Open Credentials</a>, click <b>Create credentials</b>, then <b>API key</b>.</li>
+          <li>Under API restrictions, choose only <b>YouTube Data API v3</b>. Under Application restrictions, choose <b>Websites</b> and add <code id="site"></code></li>
+          <li>Create the key, copy it and paste it here.</li>
+        </ol>
+        <form id="key-form"><input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key" aria-label="YouTube key"><button class="main" type="submit">Connect</button></form>
+        <p id="key-note" role="status"></p>
+        <p class="small">The key stays in this browser. Until you have one, you can paste YouTube links into the search box. By connecting, you agree to <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube’s terms</a> and <a href="about.html" target="_blank" rel="noopener">Duoke’s privacy page</a>.</p>
+      </section>
+      <p id="list-note" role="status"></p>
+      <ul id="list" aria-label="Songs"></ul>
+    </div>
+    <p id="from-youtube" class="small"><span>Videos from YouTube, under <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">its terms</a> and <a href="about.html" target="_blank" rel="noopener">our privacy page</a></span><button id="change-key" type="button" class="plain">YouTube key</button></p>
+  </div>
+  <aside>
+    <div id="chosen" hidden>
+      <div class="title"><h2 id="chosen-song"></h2><p id="chosen-artist"></p></div>
+      <form id="names" hidden><label>Song<input id="name-song" autocomplete="off" spellcheck="false"></label><label>Artist<input id="name-artist" autocomplete="off" spellcheck="false"></label></form>
+      <div id="key-field" class="field"><h3>Key</h3><div id="key-step"></div><button id="other-keys" type="button" class="plain">Find other keys</button></div>
+      <div class="field"><p id="panel-note" role="status"></p><button id="other-video" type="button" class="plain" hidden>Try another video</button></div>
+      <button id="sing" class="main" type="button">Sing</button>
+    </div>
+    <p id="not-chosen">Pick a song to sing it, or press + to line it up.</p>
+    <div class="line-up">
+      <h3>Up next</h3>
+      <p id="queue-empty">Nothing lined up yet</p>
+      <ol id="queue"></ol>
+      <p class="here"><span id="who-is-here"></span><button id="phones" type="button" class="plain">Phones</button></p>
+    </div>
+  </aside>
+</main>
+<main id="singing" hidden>
+  <div class="top">
+    <div class="voice"><h2 id="sing-name0"></h2><p class="note" id="sing-note0">–</p><p id="sing-status0"></p></div>
+    <div id="player"></div>
+    <div class="voice"><h2 id="sing-name1"></h2><p class="note" id="sing-note1">–</p><p id="sing-status1"></p></div>
+  </div>
+  <canvas id="lines" role="img" aria-label="Live pitch: a line for each voice against note names"></canvas>
+  <div id="words" hidden><p id="line-now"></p><p id="line-next"></p></div>
+  <div id="line-start" hidden><p>Press Enter when you hear <b id="first-line"></b></p><button id="starts-now" type="button">It starts now</button></div>
+  <footer>
+    <p class="name"><b id="sing-song"></b> <span id="sing-artist"></span></p>
+    <p id="sing-trouble" role="status"></p>
+    <p class="time"><span id="sing-time"></span><button id="pause" type="button" class="round" aria-label="Pause"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button></p>
+  </footer>
+  <div id="paused" hidden>
+    <h1 id="paused-title">Paused</h1>
+    <div class="settings">
+      <section><h2>Music</h2><p>How loud the song plays</p><div><input id="music" type="range" min="0" max="100" aria-label="How loud the music is"></div></section>
+      <section><h2 id="hear-label">Voices through speakers</h2><p>Hear yourselves over the music</p><div><button id="hear" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="hear-label"><span></span></button><input id="hear-volume" type="range" min="0" max="100" aria-label="How loud the voices are"></div></section>
+      <section><h2>Key</h2><p id="pause-key-note"></p><div id="pause-key"></div></section>
+      <section><h2 id="words-label">Words</h2><p id="words-note"></p><div><button id="words-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="words-label"><span></span></button><button id="words-again" type="button">Set the start</button></div></section>
+    </div>
+    <div class="choices"><button id="carry-on" class="main" type="button">Carry on singing</button><button id="again" type="button">Start again</button><span></span><button id="another" type="button">Choose another song</button></div>
   </div>
 </main>
 <script src="vendor/peerjs.min.js"></script>

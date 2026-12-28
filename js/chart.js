@@ -5,6 +5,7 @@ const SECONDS = 10; // how much singing fits across the screen
 const HEAD = 0.88; // where "now" sits
 const LEFT = 104;
 const BRIDGE_MS = 80; // a shorter silence than this doesn't break the line
+const BLIP_MS = 30; // anything shorter is a stray reading, not singing
 const COLOURS = ['#8AE0C4', '#B794FF'];
 
 export class Chart {
@@ -100,20 +101,28 @@ export class Chart {
     g.lineWidth = 4.5;
     g.lineCap = 'round';
     g.lineJoin = 'round';
+    const breaks = (a, b) => !a || b.t - a.t > BRIDGE_MS || Math.abs(b.m - a.m) > 7;
+    const sung = points.filter((p) => p.t >= from && p.m !== null);
     let last = null;
     let head = null;
     g.beginPath();
-    for (const p of points) {
-      if (p.t < from || p.m === null) continue;
+    for (let i = 0; i < sung.length; i++) {
+      const p = sung[i];
       if (p.t > now) {
         // The dot sits exactly at "now", between the readings either side.
-        if (last && p.t - last.t < BRIDGE_MS) {
+        if (!breaks(last, p)) {
           const share = (now - last.t) / (p.t - last.t);
           head = { t: now, m: last.m + (p.m - last.m) * share };
         }
         break;
       }
-      if (!last || p.t - last.t > BRIDGE_MS || Math.abs(p.m - last.m) > 7) {
+      if (breaks(last, p)) {
+        let end = i;
+        while (end + 1 < sung.length && !breaks(sung[end], sung[end + 1])) end++;
+        if (sung[end].t - p.t < BLIP_MS) {
+          i = end;
+          continue;
+        }
         if (last) g.lineTo(x(last.t), y(last.m));
         g.moveTo(x(p.t), y(p.m));
       } else g.quadraticCurveTo(x(last.t), y(last.m), (x(last.t) + x(p.t)) / 2, (y(last.m) + y(p.m)) / 2);

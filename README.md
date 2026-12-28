@@ -3,8 +3,8 @@
 Karaoke for two people in the same room. A laptop shows the song and plays the
 sound; each singer's phone is a microphone and nothing else.
 
-This is step 1, the sound test: join two phones, see both pitch lines live,
-measure the delay, and try the voices through the speakers.
+So far: join two phones, find songs on YouTube or add your own files, and sing
+with both pitch lines live. Scoring and the singing modes come next.
 
 Live at https://hp24syvy7n-maker.github.io/duoke/ (GitHub Pages, from `main`).
 
@@ -12,7 +12,17 @@ Live at https://hp24syvy7n-maker.github.io/duoke/ (GitHub Pages, from `main`).
 
 - `index.html`, `js/host.js`: the laptop. `js/singer.js` keeps what it knows about each singer, `js/chart.js` draws the lines, `js/speakers.js` plays the voices and stops squeals, `js/delay.js` measures the delay.
 - `mic.html`, `js/mic.js`: the phone. It finds the pitch itself (`js/pitch.js`) and sends that and the voice.
+- `js/songs.js`: the song screen. `js/youtube.js` searches, `js/titles.js` works out the song, artist and key from a video's title, `js/words.js` gets timed words from LRCLIB, and `js/store.js` keeps everything in the browser.
+- `js/stage.js`: the singing screen and pause. `js/players.js` plays a YouTube video or your own file, `js/lines.js` shows the words, `js/live.js` shows both voices.
 - `js/link.js`: joining. PeerJS's free public service introduces the devices. After that the voices go straight between them, encrypted. If a direct route is blocked, they go through PeerJS's relay.
+
+Searching YouTube needs a free YouTube Data API v3 key. Duoke asks for it on the
+song screen and keeps it in that browser. Never put a key in this repository: it
+is public. A key allows 100 searches a day, and Duoke remembers each search for a
+week. Pasted YouTube links and your own files need no key.
+
+Your own files really change key. A YouTube video's sound may not be altered, so
+there another key means another video.
 
 There is no build step: the files are the site. It must be served over https,
 because phones only allow microphones on secure pages.
@@ -21,13 +31,16 @@ because phones only allow microphones on secure pages.
 
     npm install
     npm start          # http://localhost:8080
-    npm test           # pitch and delay
+    npm test           # pitch, delay, titles and words
 
 These need PulseAudio, Playwright and Chromium. They run a laptop and phones as
 real browsers, with virtual speakers and microphones between them:
 
     node test/browser.mjs            # or give it the live address
-    node test/speakers.mjs plays     # also: squeal, loud, delay
+    node test/speakers.mjs plays     # also: squeal, loud, after, delay
+    node test/songs.mjs search       # also: video, file. YouTube and LRCLIB are stand-ins
+    node test/real.mjs               # the real YouTube and LRCLIB, or give it the live address
 
-Libraries kept in `vendor/`: PeerJS 1.5.4 and qrcode-generator 1.4.4, both MIT.
+Libraries kept in `vendor/`: PeerJS 1.5.4, qrcode-generator 1.4.4 and Signalsmith
+Stretch 1.3.2, all MIT.
 The Geist typeface in `fonts/` is under the SIL Open Font License.

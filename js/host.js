@@ -1,22 +1,52 @@
-// The laptop: shows the code, hears both phones, draws the pitch lines and plays the sound.
-import { Chart } from './chart.js';
+// The laptop: shows the code, hears both phones, and moves between the screens.
 import { Listener, NOTE_MIDI, probe } from './delay.js';
+import { $, setText as set } from './dom.js';
 import { newCode, peerId, peerOptions, quickSound, tap } from './link.js';
-import { noteName } from './pitch.js';
+import { Live, nameOf } from './live.js';
 import { Singer } from './singer.js';
+import { Songs } from './songs.js';
 import { Speakers } from './speakers.js';
+import { Stage } from './stage.js';
+import { levels } from './store.js';
 
-const $ = (id) => document.getElementById(id);
 const singers = [new Singer(0), new Singer(1)];
 const BEEPS = 6;
 
 let peer = null;
 let ctx = null;
 let speakers = null;
-let chart = null;
+let live = null;
 let measuring = false;
 let squealUntil = 0;
 let triedSpeakers = false;
+
+const sound = { get ctx() { return ctx; }, get speakers() { return speakers; } };
+const songs = new Songs({ singers, sing: (entry) => { show('singing'); stage.open(entry); } });
+const stage = new Stage({ singers, sound, songs, leave: () => goTo('choosing') });
+
+/* ---------- screens ---------- */
+
+function show(screen) {
+  for (const id of ['joining', 'testing', 'choosing', 'singing']) $(id).hidden = id !== screen;
+}
+
+async function goTo(screen) {
+  if (screen !== 'joining') await soundOn();
+  show(screen);
+  if (screen === 'choosing') {
+    songs.refresh();
+    $('query').focus();
+  }
+  if (screen === 'testing') {
+    live ??= new Live(singers, $('chart'));
+    requestAnimationFrame(frame);
+  }
+  paint();
+}
+$('start').addEventListener('click', () => goTo('testing'));
+$('choose').addEventListener('click', () => goTo('choosing'));
+$('tested').addEventListener('click', () => { speakers.set({ on: false }); goTo('choosing'); });
+$('phones').addEventListener('click', () => goTo('joining'));
 
 /* ---------- joining ---------- */
 
@@ -123,6 +153,7 @@ function seat({ token, name, device }, data) {
   singer.pings = [];
   if (old && old !== data) old.close();
   singer.send({ k: 'slot', slot: singer.slot });
+  if (stage.playing) singer.send({ k: 'music', on: true });
   for (let i = 0; i < 5; i++) setTimeout(() => singer.data === data && singer.ping(), i * 150);
   return singer;
 }
@@ -133,21 +164,20 @@ setInterval(() => singers.forEach((s) => s.here && s.readPath().catch(() => {}))
 
 /* ---------- sound ---------- */
 
-$('start').addEventListener('click', async () => {
+/** Browsers only allow sound after a click, so this runs on the way out of the first screen. */
+async function soundOn() {
   ctx ??= new AudioContext({ latencyHint: 'interactive' });
   await ctx.resume();
-  speakers ??= new Speakers(ctx, () => {
+  if (speakers) return;
+  speakers = new Speakers(ctx, () => {
     squealUntil = performance.now() + 6000;
-    $('volume').value = Math.round(speakers.volume * 100);
+    $('volume').value = $('hear-volume').value = Math.round(speakers.volume * 100);
     paint();
   });
+  speakers.set({ volume: levels.get().voices / 100 });
+  $('volume').value = levels.get().voices;
   for (const s of singers) if (s.stream) plugIn(s);
-  $('joining').hidden = true;
-  $('testing').hidden = false;
-  chart ??= new Chart($('chart'));
-  paint();
-  requestAnimationFrame(frame);
-});
+}
 
 function plugIn(singer) {
   if (!ctx) return;
@@ -178,7 +208,10 @@ $('voices').addEventListener('click', () => {
   triedSpeakers ||= speakers.on;
   paint();
 });
-$('volume').addEventListener('input', () => speakers.set({ volume: $('volume').value / 100 }));
+$('volume').addEventListener('input', () => {
+  speakers.set({ volume: $('volume').value / 100 });
+  levels.set({ voices: Number($('volume').value) });
+});
 
 /* ---------- delay ---------- */
 
@@ -297,26 +330,11 @@ function laptop() {
 function frame() {
   if ($('testing').hidden) return;
   requestAnimationFrame(frame);
-  const late = Math.min(400, Math.max(40, ...singers.map((s) => (s.here ? s.lateness : 0))));
-  frame.late = (frame.late ?? late) + (late - (frame.late ?? late)) * 0.03;
-  chart.draw(singers.map((s) => s.points), performance.now() - frame.late);
-  singers.forEach((s, i) => {
-    const note = s.note;
-    if (note !== null) {
-      s.shown = noteName(note);
-      s.shownAt = performance.now();
-    } else if (performance.now() - (s.shownAt ?? 0) > 900) s.shown = '–';
-    set($(`note${i}`), s.shown);
-    $(`note${i}`).classList.toggle('quiet', note === null);
-  });
+  live.draw();
   if (squealUntil && performance.now() > squealUntil) {
     squealUntil = 0;
     paint();
   }
-}
-
-function set(el, text) {
-  if (el.textContent !== text) el.textContent = text;
 }
 
 const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
@@ -326,13 +344,15 @@ function paint() {
     const seatEl = $(`seat${i}`);
     seatEl.classList.toggle('on', s.here && !s.muted && !s.away);
     seatEl.classList.toggle('known', Boolean(s.token));
-    set($(`seat-name${i}`), s.name || (i ? 'Second singer' : 'First singer'));
+    set($(`seat-name${i}`), nameOf(s));
     set($(`seat-status${i}`), s.status);
-    set($(`name${i}`), s.name || (i ? 'Second singer' : 'First singer'));
-    set($(`status${i}`), s.status);
     set($(`late${i}`), s.voiceMs === null ? '' : `Voice ${seconds(s.voiceMs)} late${s.lineMs === null ? '' : `, line ${seconds(s.lineMs)}`}`);
   });
+  live?.names();
+  songs.people();
+  stage.paint();
   $('start').disabled = !singers.some((s) => s.here);
+  $('choose').classList.toggle('main', singers.some((s) => s.here));
   $('measure').disabled = measuring;
   set($('measure'), measuring ? 'Listening' : singers.some((s) => s.measured) ? 'Measure again' : 'Measure the delay');
   set($('delay-note'), delayNote());

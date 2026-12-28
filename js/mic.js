@@ -13,6 +13,7 @@ let peer = null;
 let data = null;
 let call = null;
 let muted = false;
+let music = false; // a song is playing out of the laptop
 let state = 'joining';
 let slot = null;
 let tracker = null;
@@ -83,6 +84,7 @@ async function listen() {
   ctx = new AudioContext({ latencyHint: 'interactive' });
   await ctx.resume();
   tracker = new PitchTracker(ctx.sampleRate);
+  tracker.music = music;
   const rings = [$('ring1'), $('ring2')];
   const offsets = [];
   let shown = 0;
@@ -142,6 +144,9 @@ function onMessage(m) {
   if (m?.k === 'ping') send({ k: 'pong', id: m.id, t: performance.now() });
   else if (m?.k === 'beeps') {
     if (tracker) tracker.everything = Boolean(m.on);
+  } else if (m?.k === 'music') {
+    music = Boolean(m.on);
+    if (tracker) tracker.music = music;
   } else if (m?.k === 'slot') {
     slot = m.slot === 1 ? 1 : 0;
     retry = 0;
