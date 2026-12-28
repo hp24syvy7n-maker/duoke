@@ -6,6 +6,8 @@ sound; each singer's phone is a microphone and nothing else.
 This is step 1, the sound test: join two phones, see both pitch lines live,
 measure the delay, and try the voices through the speakers.
 
+Live at https://hp24syvy7n-maker.github.io/duoke/ (GitHub Pages, from `main`).
+
 ## How it fits together
 
 - `index.html`, `js/host.js`: the laptop. `js/singer.js` keeps what it knows about each singer, `js/chart.js` draws the lines, `js/speakers.js` plays the voices and stops squeals, `js/delay.js` measures the delay.
@@ -24,7 +26,7 @@ because phones only allow microphones on secure pages.
 These need PulseAudio, Playwright and Chromium. They run a laptop and phones as
 real browsers, with virtual speakers and microphones between them:
 
-    node test/browser.mjs
+    node test/browser.mjs            # or give it the live address
     node test/speakers.mjs plays     # also: squeal, loud, delay
 
 Libraries kept in `vendor/`: PeerJS 1.5.4 and qrcode-generator 1.4.4, both MIT.

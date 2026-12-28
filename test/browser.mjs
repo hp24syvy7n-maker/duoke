@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { OUT, room, voice, VOWELS, wait, wav } from './room.mjs';
 
-const r = await room({ port: 8101, realService: process.argv.includes('--real-service') });
+// node test/browser.mjs [--real-service | https://address-of-the-live-site/]
+const site = process.argv.find((a) => a.startsWith('https://')) ?? null;
+const r = await room({ port: 8101, realService: process.argv.includes('--real-service'), site });
 const text = (page, id) => page.textContent(id);
 try {
   const { laptop } = r;
@@ -63,7 +65,7 @@ try {
   await third.waitForSelector('#problem:not([hidden])', { timeout: 15000 });
   assert.equal(await text(third, '#problem-title'), 'Two singers are already in');
   for (const [name, p] of Object.entries({ laptop, mia, theo, third })) assert.deepEqual(p.problems, [], `${name} has no errors`);
-  console.log('joined through', laptop.service, 'and', mia.service, '- all good');
+  console.log(r.base, 'joined through', laptop.service, 'and', mia.service, '- all good');
 } catch (e) {
   console.error(e);
   process.exitCode = 1;

@@ -25,7 +25,7 @@ export function wav(name, samples, sampleRate = 48000) {
   return OUT + name;
 }
 
-export async function room({ port, tag = 'a', airMs = 20, phones = 2, realService = false, bleed = 100 }) {
+export async function room({ port, tag = 'a', airMs = 20, phones = 2, realService = false, site = null, bleed = 100 }) {
   const loaded = [];
   const load = (...a) => { const id = pactl('load-module', ...a); loaded.push(id); return id; };
   load('module-null-sink', `sink_name=speaker_${tag}`, 'rate=48000');
@@ -43,14 +43,14 @@ export async function room({ port, tag = 'a', airMs = 20, phones = 2, realServic
     const mic = entry.match(/media\.name = "air_(\S+)"/)?.[1];
     if (mics.includes(mic)) pactl('set-sink-input-volume', String(parseInt(entry, 10)), `${bleed}%`);
   }
-  const server = await serve(port);
-  const base = `http://localhost:${port}/`;
+  const server = site ? null : await serve(port);
+  const base = site ?? `http://localhost:${port}/`;
   const browsers = [];
   const singing = [];
   const open = async (env, options) => {
     const browser = await chromium.launch({
       channel: 'chromium',
-      proxy: realService && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined,
+      proxy: (realService || site) && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined,
       env: { ...process.env, PULSE_SERVER: soundServer, ...env },
       ignoreDefaultArgs: ['--mute-audio'],
       args: ['--use-fake-ui-for-media-stream', '--no-sandbox', '--audio-buffer-size=256'],
@@ -97,8 +97,8 @@ export async function room({ port, tag = 'a', airMs = 20, phones = 2, realServic
     async close() {
       singing.forEach((p) => p.kill()); // or PulseAudio moves them into another test's room
       await Promise.all(browsers.map((b) => b.close()));
-      server.closeAllConnections();
-      server.close();
+      server?.closeAllConnections();
+      server?.close();
       for (const id of loaded.reverse()) pactl('unload-module', id);
     },
   };
