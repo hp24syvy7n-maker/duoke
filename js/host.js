@@ -192,12 +192,16 @@ $('measure').addEventListener('click', async () => {
   measuring = true;
   const wasOn = speakers.on;
   speakers.set({ on: false });
-  for (const s of here) s.voiceMs = s.lineMs = null;
+  for (const s of here) {
+    s.voiceMs = s.lineMs = null;
+    s.send({ k: 'beeps', on: true });
+  }
   paint();
   try {
     await measure(here);
   } finally {
     measuring = false;
+    for (const s of here) s.send({ k: 'beeps', on: false });
     speakers.set({ on: wasOn });
     paint();
   }

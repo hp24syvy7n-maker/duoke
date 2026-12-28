@@ -15,6 +15,7 @@ let call = null;
 let muted = false;
 let state = 'joining';
 let slot = null;
+let tracker = null;
 let stopTap = null;
 let retry = 0;
 
@@ -81,7 +82,7 @@ async function listen() {
   await ctx?.close().catch(() => {});
   ctx = new AudioContext({ latencyHint: 'interactive' });
   await ctx.resume();
-  const tracker = new PitchTracker(ctx.sampleRate);
+  tracker = new PitchTracker(ctx.sampleRate);
   const rings = [$('ring1'), $('ring2')];
   const offsets = [];
   let shown = 0;
@@ -139,7 +140,9 @@ function hangUp() {
 
 function onMessage(m) {
   if (m?.k === 'ping') send({ k: 'pong', id: m.id, t: performance.now() });
-  else if (m?.k === 'slot') {
+  else if (m?.k === 'beeps') {
+    if (tracker) tracker.everything = Boolean(m.on);
+  } else if (m?.k === 'slot') {
     slot = m.slot === 1 ? 1 : 0;
     retry = 0;
     document.body.dataset.slot = slot;

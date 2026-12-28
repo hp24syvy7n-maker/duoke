@@ -103,6 +103,7 @@ export class PitchTracker {
     this.seconds = 0;
     this.quiet = []; // quietest level in each recent second
     this.ownVoice = -Infinity;
+    this.everything = false; // true while beeps play, which are far quieter than singing
     this.recent = [];
   }
 
@@ -129,7 +130,7 @@ export class PitchTracker {
       const found = detect(w, this.sampleRate);
       if (found) {
         midi = hzToMidi(found.hz);
-        this.ownVoice = Math.max(level, this.ownVoice);
+        if (!this.everything) this.ownVoice = Math.max(level, this.ownVoice);
       }
     }
     return { midi: this.#steady(midi), level };
@@ -149,7 +150,8 @@ export class PitchTracker {
 
   #gate() {
     const room = Math.min(...this.quiet);
-    return Math.max(QUIETEST_DB, Math.min(room + ABOVE_ROOM_DB, -40), this.ownVoice - BELOW_OWN_VOICE_DB);
+    const others = this.everything ? -Infinity : this.ownVoice - BELOW_OWN_VOICE_DB;
+    return Math.max(QUIETEST_DB, Math.min(room + ABOVE_ROOM_DB, -40), others);
   }
 
   // The middle of the last three answers, so one wrong reading never shows.

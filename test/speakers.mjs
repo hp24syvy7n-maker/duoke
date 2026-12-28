@@ -1,4 +1,4 @@
-// node test/speakers.mjs plays | squeal | delay
+// node test/speakers.mjs plays | squeal | loud | after | delay
 import assert from 'node:assert/strict';
 import { PitchTracker, noteName } from '../js/pitch.js';
 import { room, voice, wait, wav } from './room.mjs';
@@ -71,6 +71,15 @@ try {
     const volume = await r.laptop.inputValue('#volume');
     console.log(`belting at ${level.toFixed(0)} dB, volume still ${volume}`);
     assert.equal(volume, '100');
+  } else if (which === 'after') {
+    // What happened on a real iPhone: sing close to the mic, then measure with the laptop much quieter than that.
+    r = await room({ port: 8116, tag: 'after', phones: 1, bleed: 30 });
+    await start(r);
+    r.sing(0, wav('close.wav', voice({ seconds: 2, midi: 60, gain: 0.5 })));
+    await wait(3500);
+    const got = await measured(r);
+    console.log(got.text.split('\n')[2]);
+    assert.ok(got.voice > 0 && got.line > 0, 'both delays are measured');
   } else {
     const got = [];
     for (const airMs of [20, 140]) {
