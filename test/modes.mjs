@@ -1,4 +1,4 @@
-// node test/modes.mjs battle | duet | relay | key | video
+// node test/modes.mjs battle | duet | relay | key | video [live address]
 // Two made-up singers sing along, and the scores should say how well.
 import assert from 'node:assert/strict';
 import { daisyLines } from '../js/daisy.js';
@@ -6,7 +6,7 @@ import { pretend } from './pretend.mjs';
 import { band, OUT, room, voice, VOWELS, wait, wav } from './room.mjs';
 
 const which = process.argv[2];
-const r = await room({ port: { battle: 8151, duet: 8152, relay: 8153, key: 8154, video: 8155 }[which], tag: `m${which}`, phones: 2, bleed: 22 });
+const r = await room({ port: { battle: 8151, duet: 8152, relay: 8153, key: 8154, video: 8155 }[which], tag: `m${which}`, phones: 2, bleed: 22, site: process.argv[3] ?? null, realService: Boolean(process.argv[3]) });
 const { laptop } = r;
 laptop.setDefaultTimeout(9000);
 const text = (id) => laptop.textContent(id);
