@@ -86,9 +86,9 @@ export async function room({ port, tag = 'a', airMs = 20, phones = 2, realServic
     sing: (i, file) => singing.push(spawn('paplay', [`--device=${mics[i]}`, file], { stdio: 'ignore' })),
     /** Plays a file out of the laptop, as a video would. */
     fromLaptop: (file) => singing.push(spawn('paplay', [`--device=speaker_${tag}`, file], { stdio: 'ignore' })),
-    /** Records what comes out of the laptop. */
-    async hear(seconds) {
-      const rec = spawn('parec', ['-d', `speaker_${tag}.monitor`, '--format=float32le', '--rate=48000', '--channels=1', '--latency-msec=20']);
+    /** Records what comes out of the laptop, or what phone `i` hears. */
+    async hear(seconds, i = null) {
+      const rec = spawn('parec', ['-d', `${i === null ? `speaker_${tag}` : mics[i]}.monitor`, '--format=float32le', '--rate=48000', '--channels=1', '--latency-msec=20']);
       const parts = [];
       rec.stdout.on('data', (d) => parts.push(d));
       await wait(seconds * 1000);

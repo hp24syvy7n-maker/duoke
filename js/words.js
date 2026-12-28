@@ -2,7 +2,7 @@
 import { tokens } from './titles.js';
 
 const HOME = 'https://lrclib.net/api/search?';
-const HEADERS = { 'Lrclib-Client': 'Duoke v0.3' };
+const HEADERS = { 'Lrclib-Client': 'Duoke v0.4' };
 const PER_MINUTE = 40; // LRCLIB asks apps to go easy
 
 const recent = [];

@@ -77,9 +77,9 @@ const tests = {
     assert.ok([...seen].some((p) => /solo/.test(p)), 'a solo line for winning three in a row');
     assert.ok([...seen].some((p) => /1: Easier/.test(p)), 'easier notes for the one behind');
     await jump(79);
-    await laptop.waitForSelector('#paused:not([hidden])');
-    console.log(await text('#paused-title'), '/', await text('#paused-note'));
-    assert.equal(await text('#paused-title'), 'Mia wins');
+    await laptop.waitForSelector('#after:not([hidden])');
+    console.log(await text('#after-name0'), await text('#after-value0'), 'v', await text('#after-value1'));
+    assert.equal(await text('#after-name0'), 'Mia wins');
     await shot('battle-end');
   },
 

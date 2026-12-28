@@ -1,7 +1,7 @@
 // How the laptop and phones find each other. PeerJS introduces them; after that
 // the voices go straight between the devices, encrypted.
 
-const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+const local = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname);
 
 export const peerOptions = local
   ? { host: location.hostname, port: Number(location.port), path: '/signal', secure: location.protocol === 'https:', config: { iceServers: [] } }

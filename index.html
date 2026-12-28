@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/duoke.css">
 <link rel="stylesheet" href="css/host.css">
 <link rel="stylesheet" href="css/songs.css">
+<link rel="stylesheet" href="css/after.css">
 </head>
 <body>
 <main id="joining">
@@ -48,6 +49,7 @@
     <div id="filters" role="group" aria-label="Show">
       <button type="button" value="all" aria-pressed="true">Everything</button>
       <button type="button" value="duets" aria-pressed="false">Two-part duets</button>
+      <button type="button" value="fits" aria-pressed="false">Fits both our voices</button>
       <button type="button" value="before" aria-pressed="false">Sung before</button>
       <button type="button" value="files" aria-pressed="false">My own files</button>
     </div>
@@ -67,6 +69,8 @@
         <p class="small">The key stays in this browser. Until you have one, you can paste YouTube links into the search box. By connecting, you agree to <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube’s terms</a> and <a href="about.html" target="_blank" rel="noopener">Duoke’s privacy page</a>.</p>
       </section>
       <p id="list-note" role="status"></p>
+      <button id="check-voices" type="button" hidden>Check our voices</button>
+      <button id="won-so-far" type="button" hidden>Songs won so far</button>
       <ul id="list" aria-label="Songs"></ul>
     </div>
     <p id="from-youtube" class="small"><span>Videos from YouTube, under <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">its terms</a> and <a href="about.html" target="_blank" rel="noopener">our privacy page</a></span><button id="change-key" type="button" class="plain">YouTube key</button></p>
@@ -78,7 +82,7 @@
       <div class="field"><h3>How to sing it</h3>
         <div id="modes" class="pieces" role="group" aria-label="How to sing it"><button type="button" value="duet">Duet</button><button type="button" value="battle">Battle</button><button type="button" value="relay">Relay</button></div>
         <p id="mode-note"></p><button id="who-starts" type="button" class="plain"></button></div>
-      <div id="key-field" class="field"><h3>Key</h3><div id="key-step"></div><button id="other-keys" type="button" class="plain">Find other keys</button></div>
+      <div id="key-field" class="field"><h3>Key</h3><div id="key-step"></div><p id="key-advice" role="status"></p><button id="other-keys" type="button" class="plain">Find other keys</button></div>
       <div class="field"><p id="panel-note" role="status"></p><button id="other-video" type="button" class="plain" hidden>Try another video</button><label id="notes-field" class="plain">Add a notes file<input id="add-notes" class="unseen" type="file" accept=".txt,text/plain"></label></div>
       <button id="sing" class="main" type="button">Sing</button>
     </div>
@@ -91,10 +95,11 @@
     </div>
   </aside>
 </main>
+<div id="player"></div>
 <main id="singing" hidden>
   <div class="top">
     <div class="voice" id="sing-voice0"><h2 id="sing-name0"></h2><p class="note"><span id="sing-value0">–</span><span class="unit" id="sing-unit0"></span></p><p class="how" id="sing-status0"></p><p class="power" id="sing-power0" role="status"></p></div>
-    <div id="player"></div>
+    <div class="slot"></div>
     <div class="voice" id="sing-voice1"><h2 id="sing-name1"></h2><p class="note"><span id="sing-value1">–</span><span class="unit" id="sing-unit1"></span></p><p class="how" id="sing-status1"></p><p class="power" id="sing-power1" role="status"></p></div>
   </div>
   <canvas id="lines" role="img" aria-label="Live pitch: a line for each voice against note names"></canvas>
@@ -106,7 +111,7 @@
     <p class="time"><span id="sing-time"></span><button id="pause" type="button" class="round" aria-label="Pause"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button></p>
   </footer>
   <div id="paused" hidden>
-    <div><h1 id="paused-title">Paused</h1><p id="paused-note"></p></div>
+    <h1 id="paused-title">Paused</h1>
     <div class="settings">
       <section><h2>Music</h2><p>How loud the song plays</p><div><input id="music" type="range" min="0" max="100" aria-label="How loud the music is"></div></section>
       <section><h2 id="hear-label">Your voices</h2><p>Hear them from the laptop</p><div><button id="hear" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="hear-label"><span></span></button><input id="hear-volume" type="range" min="0" max="100" aria-label="How loud the voices are"></div></section>
@@ -114,8 +119,50 @@
       <section><h2 id="words-label">Words</h2><p id="words-note"></p><div><button id="words-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="words-label"><span></span></button><button id="words-again" type="button">Set the start</button></div></section>
       <section id="timing"><h2>Voice timing</h2><p>For when your lines run late</p><div class="steps"><button id="timing-less" type="button" class="round" aria-label="Later"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="value" id="timing-value" aria-live="polite"></span><button id="timing-more" type="button" class="round" aria-label="Earlier"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div></section>
     </div>
-    <div class="choices"><button id="carry-on" class="main" type="button">Carry on singing</button><button id="again" type="button">Start again</button><span></span><button id="another" type="button">Choose another song</button></div>
+    <div class="choices"><button id="carry-on" class="main" type="button">Carry on singing</button><button id="again" type="button">Start again</button><button id="practise-this" type="button">Practise this line</button><span></span><button id="another" type="button">Choose another song</button></div>
   </div>
+</main>
+<main id="after" hidden>
+  <div class="heading"><h1 id="after-song"></h1><p id="after-artist"></p></div>
+  <div class="scores">
+    <div class="voice" id="after-voice0"><h2 id="after-name0"></h2><p class="note"><span id="after-value0"></span><span class="unit" id="after-unit0">%</span></p></div>
+    <p id="after-together"><b id="after-pair"></b><span id="after-pair-note">in tune together</span></p>
+    <div class="voice" id="after-voice1"><h2 id="after-name1"></h2><p class="note"><span id="after-value1"></span><span class="unit" id="after-unit1">%</span></p></div>
+  </div>
+  <div class="moment">
+    <div class="slot" id="after-slot"></div>
+    <div id="moment"><button id="replay" class="main" type="button" aria-label="Play your best moment"></button><div class="pair"><p id="moment-who">Your best moment</p><p id="moment-text"></p></div><canvas id="moment-lines" role="img"></canvas></div>
+    <p id="nothing-heard">No singing was heard this time, so there’s nothing to score.</p>
+  </div>
+  <div class="halves">
+    <section><div class="pair"><h2>Worth another go</h2><p id="worst-text"></p></div><button id="practise" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 0 0 5.6 7L4 8.8M4 4.5v4.3h4.3M4.5 14.5A8 8 0 0 0 18.4 17l1.6-1.8M20 19.5v-4.3h-4.3"/></svg>Practise</button></section>
+    <section><div class="pair"><h2 id="tally-name">Songs won so far</h2><p id="tally-text"></p></div><button id="see-all" type="button">See all your songs</button></section>
+  </div>
+  <div class="choices"><button id="after-another" class="plain" type="button">Choose another song</button><span></span><button id="sing-again" type="button">Sing it again</button><button id="next-song" class="main" type="button">Next</button></div>
+</main>
+<main id="practising" hidden>
+  <div class="try">
+    <div class="slot" id="practise-slot"></div>
+    <div><p>Practise</p><h1 id="practise-line"></h1>
+      <div class="goes"><p id="go0" hidden><span></span><b></b></p><p id="go1" hidden><span></span><b></b></p><p class="now"><span>This go</span><b id="go-now"></b></p></div></div>
+  </div>
+  <canvas id="practise-lines" role="img" aria-label="Live pitch over the line you’re practising, with your last two goes fainter behind it"></canvas>
+  <div class="choices">
+    <div id="practise-who" class="pieces" role="group" aria-label="Who is practising"><button type="button" value="0"></button><button type="button" value="1"></button><button type="button" value="2">Both</button></div>
+    <div id="practise-speed" class="pieces" role="group" aria-label="Speed"><button type="button" value="0.75">Slower</button><button type="button" value="1">Full speed</button></div>
+    <p>Repeats until you stop it</p><span></span><button id="practised" class="main" type="button">Done</button>
+  </div>
+</main>
+<main id="history" hidden>
+  <div class="heading"><h1>Songs won so far</h1><div id="history-pairs" role="group" aria-label="Who sang"></div><button id="history-close" class="round" type="button" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="tally"><div class="ends"><p><b id="won0"></b><span id="won-name0" class="by0"></span></p><p><span id="won-name1" class="by1"></span><b id="won1"></b></p></div><div id="split" role="img"><i id="share0"></i><i id="share1"></i></div></div>
+  <p id="history-empty"></p>
+  <div class="rows"><table id="best"><thead><tr><th scope="col">Best on each song</th><th scope="col" class="by0" id="best-name0"></th><th scope="col" class="by1" id="best-name1"></th><th scope="col">Together</th><th scope="col">Last sung</th></tr></thead><tbody id="best-list"></tbody></table></div>
+</main>
+<main id="ranging" hidden>
+  <div class="say"><h1 id="range-title"></h1><p id="range-note"></p></div>
+  <canvas id="range-lines" role="img" aria-label="How low and high each of you sings"></canvas>
+  <div class="choices"><button id="range-retry" class="plain" type="button">Try that again</button><span></span><button id="range-skip" type="button">Skip this</button><button id="range-set" class="main" type="button"></button></div>
 </main>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>

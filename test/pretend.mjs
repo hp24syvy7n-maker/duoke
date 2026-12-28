@@ -22,13 +22,14 @@ export const DAISY = {
 // Behaves like YouTube's player, without any sound.
 const PLAYER = `window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }, Player: class {
   constructor(spot, o) {
-    const f = document.createElement('iframe'); f.srcdoc = '<body style="margin:0;background:linear-gradient(#2b4a6b,#c9998a)">'; f.width = o.width; f.height = o.height; spot.replaceWith(f);
+    const f = document.createElement('iframe'); f.srcdoc = '<body style="margin:0;height:100vh;background:linear-gradient(#2b4a6b,#c9998a)">'; f.width = o.width; f.height = o.height; spot.replaceWith(f);
     Object.assign(this, { f, o, s: -1, from: 0, at: 0, length: 60 }); (window.players ??= []).push(this);
     setTimeout(() => { if (window.broken?.includes(o.videoId)) return o.events.onError({ data: 150 }); o.events.onReady({}); }, 60);
   }
   #go(s) { this.from = this.getCurrentTime(); this.at = performance.now(); this.s = s; this.o.events.onStateChange({ data: s }); }
-  getCurrentTime() { const t = this.s === 1 ? this.from + (performance.now() - this.at) / 1000 : this.from; return Math.floor(t * 4) / 4; }
+  getCurrentTime() { const t = this.s === 1 ? this.from + ((performance.now() - this.at) / 1000) * (this.rate ?? 1) : this.from; return Math.floor(t * 4) / 4; }
   getDuration() { return this.length; } setVolume(v) { this.volume = v; }
+  setPlaybackRate(v) { this.from = this.getCurrentTime(); this.at = performance.now(); this.rate = v; }
   playVideo() { if (this.s !== 1) this.#go(1); } pauseVideo() { if (this.s === 1) this.#go(2); }
   seekTo(t) { this.from = t; this.at = performance.now(); } finish() { this.#go(0); } destroy() { this.f.remove(); this.gone = true; }
 } }; window.onYouTubeIframeAPIReady();`;

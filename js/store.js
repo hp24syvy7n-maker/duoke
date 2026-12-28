@@ -63,6 +63,27 @@ export const results = {
   add: (r) => write('results', [{ ...r, at: Date.now() }, ...results.get()].slice(0, 500)),
 };
 
+// How low and high each person sings, by name. Someone who gave no name is forgotten when the page closes.
+const nameless = new Map();
+const nobody = (name) => /^(singer \d|(first|second) singer)$/.test(name);
+export const voices = {
+  get(name) {
+    const id = name.trim().toLowerCase();
+    return (nobody(id) ? nameless.get(id) : read('voices', {})[id]) ?? null;
+  },
+  set(name, range) {
+    const id = name.trim().toLowerCase();
+    if (nobody(id)) nameless.set(id, range);
+    else write('voices', { ...read('voices', {}), [id]: range });
+  },
+};
+
+// How low and high a song goes, learned from hearing it sung well.
+export const songRanges = {
+  get: (id) => read('song-ranges', {})[id] ?? null,
+  set: (id, range) => write('song-ranges', { ...read('song-ranges', {}), [id]: range }),
+};
+
 /* ---------- your own music and notes files ---------- */
 
 const db = () => new Promise((done, fail) => {

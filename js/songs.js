@@ -1,24 +1,18 @@
 // The song screen: search, filters, keys and the up next list.
 import { DAISY, daisyFile, daisyLines } from './daisy.js';
 import { $, clock, el, FILE_KEYS, icon, keyPicker, setText, sync } from './dom.js';
+import { fitFor, knownRange, rangeOfNotes } from './fit.js';
+import { KNOWN } from './known-ranges.js';
 import { nameOf } from './live.js';
 import { decode, readUltraStar } from './notes.js';
-import { files, levels, sung, tunes, upNext, youtubeKey } from './store.js';
+import { files, levels, songRanges, sung, tunes, upNext, voices, youtubeKey } from './store.js';
 import { groupSongs, keysOf, readTitle, tokens } from './titles.js';
 import { findWords } from './words.js';
 import { checkKey, describe, searchYouTube, videoIn } from './youtube.js';
 
-const STARTERS = [
-  DAISY,
-  ['Shallow', 'Lady Gaga & Bradley Cooper'],
-  ['Islands in the Stream', 'Kenny Rogers & Dolly Parton'],
-  ['Under Pressure', 'Queen & David Bowie'],
-  ['Don’t Go Breaking My Heart', 'Elton John & Kiki Dee'],
-  ['Summer Nights', 'John Travolta & Olivia Newton-John'],
-  ['A Whole New World', 'Peabo Bryson & Regina Belle'],
-  ['Die With A Smile', 'Lady Gaga & Bruno Mars'],
-  ['I Got You Babe', 'Sonny & Cher'],
-].map((s) => (Array.isArray(s) ? { song: s[0], artist: s[1], duet: true } : s));
+// Well-known songs, for a start and for finding one that fits.
+const WELL_KNOWN = KNOWN.map(([song, artist, , , duet]) => ({ song, artist, duet }));
+const STARTERS = [DAISY, ...WELL_KNOWN.slice(0, 8)];
 
 const MODES = {
   duet: 'A part each, and some lines together',
@@ -26,13 +20,15 @@ const MODES = {
   relay: 'Pass the song back and forth',
 };
 
+// Until its videos are known, a song that would fit in one of these is worth a look.
+const NEAR_KEYS = [-3, -2, -1, 0, 1, 2, 3];
 const ORIGINAL = FILE_KEYS.findIndex((k) => k.step === 0);
 const tuneId = (s) => [...tokens(s.song, s.artist)].sort().join(' ');
 const fromFile = ({ id, song, artist, seconds }) => ({ file: id, song, artist, seconds });
 
 export class Songs {
-  /** `sing(entry)` starts a song. */
-  constructor({ singers, sing }) {
+  /** `sing(entry)` starts a song, `checkVoices()` finds how low and high you sing, `seeAll()` opens the history. */
+  constructor({ singers, sing, checkVoices, seeAll }) {
     this.singers = singers;
     this.sing = sing;
     this.turn = 0; // whose pick is next
@@ -54,6 +50,8 @@ export class Songs {
       const b = e.target.closest('button');
       if (b) { this.filter = b.value; this.paint(); }
     });
+    $('check-voices').addEventListener('click', checkVoices);
+    $('won-so-far').addEventListener('click', seeAll);
     $('add-files').addEventListener('change', (e) => this.addFiles([...e.target.files]).finally(() => (e.target.value = '')));
     $('key-form').addEventListener('submit', (e) => { e.preventDefault(); this.connect($('key-input').value.trim()); });
     $('change-key').addEventListener('click', () => { this.askKey = !this.askKey; this.paint(); });
@@ -308,6 +306,61 @@ export class Songs {
     this.paint();
   }
 
+  /* ---------- songs that suit your voices ---------- */
+
+  /** The voices of whoever is here, or null if any of them haven't been checked. */
+  #voices() {
+    const here = this.singers.filter((x) => x.here);
+    const all = here.map((x) => voices.get(nameOf(x)));
+    return here.length && all.every(Boolean) ? all : null;
+  }
+
+  /** How low and high a song goes in its original key, or null if nobody has said. */
+  #rangeOf(s) {
+    const notes = this.notesOf(s);
+    return (notes && rangeOfNotes(notes)) ?? knownRange(s.song, s.artist) ?? songRanges.get(tuneId(s));
+  }
+
+  /** Keeps what was heard when a song was sung well. */
+  learn(s, range) {
+    songRanges.set(tuneId(s), range);
+  }
+
+  /** The nearest key that suits everyone here: { step }, or null. */
+  #fit(s, steps) {
+    const all = this.voicesNow;
+    if (!all) return null;
+    const own = s.file ? FILE_KEYS : s.takes?.length ? keysOf(s.takes) : null;
+    return fitFor(all, this.#rangeOf(s), steps ?? own?.map((k) => k.step).filter((x) => x !== null) ?? NEAR_KEYS);
+  }
+
+  #fitTag(fit) {
+    if (!fit) return '';
+    if (!fit.step) return this.voicesNow.length > 1 ? 'Fits you both' : 'Fits you';
+    return `Fits ${Math.abs(fit.step)} ${fit.step < 0 ? 'lower' : 'higher'}`;
+  }
+
+  /** What to say about the key that's chosen. */
+  #keyAdvice(s, keys) {
+    const step = keys[this.keyAt]?.step ?? null;
+    if (!this.voicesNow || step === null || !this.#rangeOf(s)) return '';
+    const both = this.voicesNow.length > 1 ? ' both' : '';
+    if (this.#fit(s, [step])) return `This key suits you${both}`;
+    const words = (n) => `${Math.abs(n)} ${n < 0 ? 'lower' : n > 0 ? 'higher' : ''}`;
+    const here = this.#fit(s);
+    if (here) return here.step === 0 ? `The original key is easier for you${both}` : `${words(here.step)} is easier for you${both}`;
+    const anywhere = this.#fit(s, FILE_KEYS.map((k) => k.step));
+    if (anywhere) return `${words(anywhere.step)} would be easier for you${both}`;
+    return both ? 'A stretch for one of you in any key' : 'A stretch in any key';
+  }
+
+  /** Picks a song from somewhere else, such as the history. */
+  pick({ song, artist, file }) {
+    this.before = null;
+    this.filter = 'before';
+    this.choose(sung.get().find((s) => (file ? s.file === file : s.song === song && s.artist === artist)) ?? { song, artist, ...(file && { file }) });
+  }
+
   /* ---------- up next ---------- */
 
   entry(s = this.chosen, keyAt = this.keyAt) {
@@ -345,6 +398,12 @@ export class Songs {
   #list() {
     if (this.filter === 'files') return this.own;
     if (this.filter === 'before') return (this.before ??= sung.get()).filter((s) => !s.file || s.file === DAISY.file || this.own.some((f) => f.file === s.file));
+    if (this.filter === 'fits') {
+      const own = this.results ? [] : [DAISY, ...this.own, ...(this.before ??= sung.get()), ...WELL_KNOWN];
+      const seen = new Set();
+      const fits = (this.results ?? own).map((s) => ({ s, fit: this.#fit(s) })).filter(({ s, fit }) => fit && !seen.has(tuneId(s)) && seen.add(tuneId(s)));
+      return fits.sort((a, b) => Math.abs(a.fit.step) - Math.abs(b.fit.step)).map(({ s }) => s);
+    }
     const list = this.results ?? STARTERS;
     return this.filter === 'duets' ? list.filter((s) => s.duet) : list;
   }
@@ -358,15 +417,25 @@ export class Songs {
   #listNote(list) {
     if (this.filter === 'files') return this.fileNote || (list.length ? '' : 'They stay on this laptop and are never uploaded.');
     if (this.filter === 'before') return list.length ? '' : 'Songs you’ve sung will be listed here.';
+    if (this.filter === 'fits') {
+      if (!this.voicesNow) return this.singers.some((x) => x.here) ? 'Slide down to your lowest note and up to your highest, and songs that suit you will be marked. It takes half a minute.' : 'Join with your phones first, so your voices can be heard.';
+      return `${list.length ? 'Songs that go no lower or higher than you do, some of them in another key' : 'Nothing here is known to fit'}. Not every song says how high it goes, so others may suit you too.`;
+    }
     if (this.note) return this.note;
     if (!this.results) return 'A few to start with';
     return list.length ? '' : 'No two-part duets in these results.';
   }
 
   paint() {
+    this.voicesNow = this.#voices();
     const list = this.#list();
-    const asking = Boolean(this.askKey) && this.filter !== 'files' && this.filter !== 'before';
+    const asking = Boolean(this.askKey) && ['all', 'duets'].includes(this.filter);
+    const both = this.singers.filter((x) => x.here).length !== 1;
     for (const b of $('filters').children) b.setAttribute('aria-pressed', String(b.value === this.filter));
+    setText($('filters').querySelector('[value=fits]'), both ? 'Fits both our voices' : 'Fits my voice');
+    $('check-voices').hidden = this.filter !== 'fits' || !this.singers.some((x) => x.here);
+    setText($('check-voices'), this.voicesNow ? 'Check again' : both ? 'Check our voices' : 'Check my voice');
+    $('won-so-far').hidden = this.filter !== 'before' || !list.length;
     $('key-panel').hidden = !asking;
     $('key-note').textContent = this.keyNote ?? '';
     $('change-key').textContent = asking ? 'Back to songs' : 'YouTube key';
@@ -390,11 +459,13 @@ export class Songs {
     const seconds = s.seconds || s.takes?.[0]?.seconds;
     const tune = s.file === DAISY.file || this.tunes.has(tuneId(s));
     const tag = s.timed === false && !tune ? (s.file ? 'No words' : 'Video only') : '';
-    const looks = JSON.stringify([on, s.song, under, keys, seconds, tag, tune, this.filter === 'files']);
+    const fits = this.#fitTag(this.#fit(s));
+    const looks = JSON.stringify([on, s.song, under, keys, seconds, tag, tune, fits, this.filter === 'files']);
     const before = this.rows.get(s);
     if (before?.looks === looks) return before.node;
     const node = el('li', { class: on ? 'on' : '' },
       el('button', { type: 'button', class: 'pick', 'aria-pressed': String(on), onclick: () => this.choose(s) }, el('b', {}, s.song), el('span', {}, under)),
+      fits && el('span', { class: 'tag key' }, fits),
       keys > 1 && el('span', { class: 'tag key' }, `${keys} keys`),
       tune && el('span', { class: 'tag tune' }, 'Has notes'),
       tag && el('span', { class: 'tag' }, tag),
@@ -432,6 +503,7 @@ export class Songs {
     const takes = keys[this.keyAt]?.takes;
     $('key-field').hidden = !ready;
     if (ready) keyPicker($('key-step'), { values: keys, at: this.keyAt, change: (at) => { this.keyAt = at; s.keyLabel = keys[at].label; this.paint(); } });
+    setText($('key-advice'), ready ? this.#keyAdvice(s, keys) : '');
     $('other-keys').hidden = Boolean(s.file) || s.keysSought || !youtubeKey.get();
     $('other-video').hidden = !(takes?.length > 1);
     $('panel-note').textContent = this.panelNote || (builtIn ? 'Comes with Duoke, notes and all' : s.file ? (tune ? 'Has words and notes to follow' : fileWords(s.timed)) : takes ? `${takes[0].channel}, on YouTube` : '');
@@ -454,6 +526,7 @@ export class Songs {
   /** Call when someone joins or leaves. */
   people() {
     const here = this.singers.filter((x) => x.here).map((x) => x.name);
+    if (here.join() !== this.wereHere) { this.wereHere = here.join(); this.paint(); }
     setText($('who-is-here'), here.length ? `${here.join(' and ')} ${here.length > 1 ? 'are' : 'is'} in` : 'No phones yet');
     this.#paintQueue();
     if (this.chosen) setText($('who-starts'), `${nameOf(this.singers[this.first])} starts`);

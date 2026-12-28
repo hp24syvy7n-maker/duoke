@@ -141,10 +141,10 @@ const tests = {
     assert.equal(await laptop.isVisible('#paused'), false);
 
     await laptop.evaluate(() => window.players.at(-1).finish());
-    await shows('#carry-on', 'Next: Summer Nights');
-    assert.equal(await text('#paused-title'), 'That’s the end', 'nobody wins a song that has only just started');
+    await shows('#next-song', 'Next: Summer Nights');
+    assert.ok(!/wins/.test(await text('#after-name0') + await text('#after-name1')), 'nobody wins a song that has only just started');
     await laptop.screenshot({ path: OUT + (process.env.WIDE ?? '') + 'songs-end.png' });
-    await laptop.click('#carry-on');
+    await laptop.click('#next-song');
     await shows('#sing-song', 'Summer Nights');
     await laptop.click('#pause');
     await laptop.click('#another');

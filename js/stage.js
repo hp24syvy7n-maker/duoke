@@ -1,30 +1,46 @@
 // The singing screen: the video or music, both pitch lines, the words, the scores, and pause.
+// It also looks after the player and the sound while you look back at a song or practise a line.
+import { After } from './after.js';
 import { Battle, OPEN_POWERS, POWERS } from './battle.js';
 import { Board } from './board.js';
 import { Chart } from './chart.js';
 import { DAISY } from './daisy.js';
 import { $, clock, FILE_KEYS, keyPicker, setText } from './dom.js';
+import { rangeHeard } from './fit.js';
 import { KeyFinder, notesIn, offKey } from './key.js';
 import { Lines } from './lines.js';
 import { Lateness, nameOf } from './live.js';
 import { BOTH, moved, openAt, openLine, pages, planSong } from './plan.js';
 import { FilePlayer, YouTubePlayer } from './players.js';
 import { NAMES as NOTES } from './pitch.js';
+import { Practice } from './practice.js';
+import { isShown, show } from './screens.js';
 import { mod12, noteAt, Scorer, STEP } from './score.js';
 import { levels, results, shifts, sung } from './store.js';
+import { Take } from './takes.js';
+import { SongClock, sungAt } from './timing.js';
 import { keysOf } from './titles.js';
 import { findWords } from './words.js';
 
 const COUNTS_AS_SUNG = 45; // seconds
 const TAP_LATE = 0.2; // people press a moment after they hear
-const MIC_LATE = 40; // ms, unless the sound test has measured it
 const LISTEN_EVERY = 150; // ms
+const SUNG_WELL = 75; // a score that says how high and low a song really goes
+const OPEN_LINE = 8; // seconds to practise when there are no words to go by
 const HAS_WORDS = /karaoke|lyric|sing.?along|カラオケ|노래방|伴奏|字幕/i;
 
 export class Stage {
-  /** `sound` has ctx and speakers once they exist; `leave` goes back to the songs. */
-  constructor({ singers, sound, songs, leave }) {
+  /** `sound` has ctx and speakers once they exist; `leave` goes back to the songs, `seeAll(back)` to the history. */
+  constructor({ singers, sound, songs, leave, seeAll }) {
     Object.assign(this, { singers, sound, songs, leave });
+    this.practice = new Practice(singers);
+    this.after = new After({ singers, sound, songs, acts: {
+      practise: (line, who) => this.practise(line, who, () => this.after.back(line)),
+      again: () => this.restart(),
+      next: () => this.songs.start(this.songs.next()),
+      another: () => this.close(),
+      seeAll: () => seeAll(() => this.after.back()),
+    } });
     this.lines = new Lines();
     this.board = new Board(singers);
     this.late = new Lateness();
@@ -36,6 +52,7 @@ export class Stage {
     $('pause').addEventListener('click', () => this.pause());
     $('carry-on').addEventListener('click', () => (this.over ? this.songs.start(this.songs.next()) : this.player?.play()));
     $('again').addEventListener('click', () => this.restart());
+    $('practise-this').addEventListener('click', () => this.practiseThis());
     $('another').addEventListener('click', () => this.close());
     $('starts-now').addEventListener('click', () => this.wordsStartNow());
     $('no-start').addEventListener('click', () => { this.askStart = false; this.paint(); });
@@ -80,7 +97,7 @@ export class Stage {
     this.words = undefined; // still looking
     this.wordsOn = null; // decided once the video is known
     this.askStart = true;
-    $('singing').hidden = false;
+    show('singing');
     this.chart ??= new Chart($('lines'));
     setText($('sing-song'), entry.song);
     setText($('sing-artist'), entry.artist);
@@ -89,6 +106,7 @@ export class Stage {
     this.#load();
     this.#findWords(entry);
     this.#stayAwake();
+    this.opened = true;
     if (!this.drawing) this.#frame();
   }
 
@@ -97,14 +115,23 @@ export class Stage {
   }
 
   close() {
+    this.leaveFor(this.leave);
+  }
+
+  /** Finishes with the song, if there is one, and goes somewhere else. */
+  leaveFor(go) {
     this.run++;
+    this.opened = false;
     this.player?.stop();
     this.player = null;
+    this.takes?.forEach((t) => t.stop());
+    this.takes = null; // nobody's voice is kept once the song is left
+    this.after.song = null;
+    this.#place();
     this.#tellPhones();
     this.awake?.release().catch(() => {});
     this.awake = null;
-    $('singing').hidden = true;
-    this.leave();
+    go();
   }
 
   pause() {
@@ -114,8 +141,49 @@ export class Stage {
 
   restart() {
     this.over = false;
-    this.player?.seek(0);
+    this.counted = false;
+    this.#afresh(this.finder); // the key is still the same
+    this.#findPlace(0);
+    show('singing');
+    this.#stop(false);
+    this.#goTo(0);
     this.player?.play();
+  }
+
+  // The player can go on reporting the old place for a moment, which must not be taken for singing.
+  #goTo(t) {
+    this.going = { t, since: null };
+    this.player?.seek(t);
+  }
+
+  /* ---------- practising a line ---------- */
+
+  practise(line, who, done) {
+    this.#stop(true);
+    this.practice.open({
+      player: this.player, line, who, done: () => { this.#tellPhones(); done(); },
+      key: this.finder.key, step: this.step, alone: this.alone, video: this.hasVideo,
+    });
+    this.#tellPhones();
+  }
+
+  /** From pause: the line being sung, or the one just finished. */
+  practiseThis() {
+    const at = this.player.time;
+    const line = this.#lineToPractise(at);
+    if (!line) return;
+    const who = this.alone ? this.singers.findIndex((s) => s.here) : this.plan ? this.#who(line) : line.who;
+    this.practise(line, Math.max(0, who), () => {
+      show('singing');
+      this.#goTo(at);
+      this.#stop(true);
+    });
+  }
+
+  #lineToPractise(t) {
+    if (!this.plan) return t < 3 ? null : { start: Math.max(0, t - OPEN_LINE), end: t, who: this.mode === 'relay' ? this.line(this.#lineAt(t - 1)).who : BOTH, open: true };
+    const n = this.#lineAt(t);
+    return this.plan[n] && this.plan[n].start < t + 0.5 ? this.plan[n] : (this.plan[n - 1] ?? this.plan[n]);
   }
 
   async #load(note = '') {
@@ -131,6 +199,7 @@ export class Stage {
     setText($('sing-trouble'), note);
     const on = {
       state: mine((state) => {
+        if (!isShown('singing')) return; // looking back, or practising
         if (state === 'playing') {
           this.started = true;
           this.over = false;
@@ -138,7 +207,11 @@ export class Stage {
         }
         if (state !== 'waiting') this.#stop(state === 'paused');
       }),
-      end: mine(() => this.#finish()),
+      end: mine(() => {
+        if (this.practice.on) this.practice.ended();
+        else if (isShown('singing')) this.#finish();
+        else this.after.halt();
+      }),
       trouble: mine((message) => this.#cannotPlay(message)),
     };
     let player;
@@ -146,11 +219,11 @@ export class Stage {
       const file = await this.songs.fileOf(entry.file);
       if (run !== this.run) return;
       if (!file) return this.#cannotPlay('That file isn’t in this browser any more. Add it again.');
-      $('singing').classList.toggle('sound', !file.type.startsWith('video'));
+      this.#showVideo(file.type.startsWith('video'));
       this.take = { id: entry.file };
       player = new FilePlayer($('player'), file, on, this.sound.ctx, this.keys[this.keyAt].step);
     } else {
-      $('singing').classList.remove('sound');
+      this.#showVideo(true);
       this.take = this.keys[this.keyAt].takes.find((t) => !this.unplayable.has(t.id));
       player = new YouTubePlayer($('player'), this.take.id, on);
       setTimeout(mine(() => this.started || setText($('sing-trouble'), 'Press play on the video to start')), 7000);
@@ -161,7 +234,27 @@ export class Stage {
     this.#placeWords();
   }
 
+  #showVideo(on) {
+    this.hasVideo = on;
+    $('singing').classList.toggle('sound', !on);
+  }
+
+  // The video can't move around the page without starting over, so it floats over whichever
+  // space the screen has left for it.
+  #place() {
+    const slot = this.player && this.hasVideo ? [...document.querySelectorAll('.slot')].find((s) => s.getClientRects().length) : null;
+    const box = slot?.getBoundingClientRect();
+    const at = box ? `${box.left}|${box.top}|${box.width}|${box.height}` : '';
+    if (at === this.placed) return;
+    this.placed = at;
+    const { style } = $('player');
+    style.visibility = box ? 'visible' : 'hidden';
+    if (box) Object.assign(style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  }
+
   #cannotPlay(message) {
+    if (!isShown('singing')) show('singing');
+    this.practice.on = false;
     this.unplayable.add(this.take?.id);
     if (!this.entry.file && this.keys[this.keyAt].takes.some((t) => !this.unplayable.has(t.id))) {
       return this.#load('That video wouldn’t play here. Trying another.');
@@ -172,7 +265,7 @@ export class Stage {
   }
 
   get playing() {
-    return Boolean(this.player) && !this.stopped;
+    return Boolean(this.player) && (this.practice.on || !this.stopped);
   }
 
   // The phones listen differently during a song, so the music isn't taken for a voice.
@@ -200,27 +293,23 @@ export class Stage {
     this.over = true;
     this.#count();
     this.#judge(Infinity);
-    const scores = [0, 1].map((i) => this.scorer.total(i)).map((s) => (s === null ? null : Math.round(s)));
-    this.verdict = this.#verdict(scores);
-    if (scores.some((s) => s !== null)) {
-      const { song, artist, file } = this.entry;
-      results.add({ song, artist, file, mode: this.alone ? 'alone' : this.mode, names: this.singers.map((s) => s.name), scores, together: this.scorer.together, notes: Boolean(this.guide) });
-    }
+    this.takes.forEach((t) => t.stop());
+    const { entry, scorer, mode, alone } = this;
+    // Someone who never sang has no score, rather than a bad one.
+    const sang = (i) => scorer.sung[i].filter((m) => m !== null && m !== undefined).length * STEP > 1;
+    const scores = [0, 1].map((i) => (sang(i) ? scorer.total(i) : null)).map((v) => (v === null ? null : Math.round(v)));
+    const lone = Math.max(0, this.singers.findIndex((s, i) => scores[i] !== null || (s.here && scores[1 - i] === null)));
     this.#stop(true);
-  }
-
-  #verdict([a, b]) {
-    const names = this.singers.map(nameOf);
-    const { together } = this.scorer;
-    if (a === null && b === null) return ['That’s the end', ''];
-    if (this.alone) return ['That’s the end', `${names[a === null ? 1 : 0]} scored ${a ?? b}%`];
-    if (this.mode === 'battle' && a !== null && b !== null) {
-      const by = Math.abs(a - b);
-      return by === 0 ? ['A dead heat', `${a}% each`] : [`${names[a > b ? 0 : 1]} wins`, `By ${by} ${by === 1 ? 'point' : 'points'}`];
+    // Shown first, so what it says about earlier songs doesn't include this one's score.
+    this.after.open({ entry, scorer, mode, alone, lone, scores, step: this.step, key: this.finder.key, guide: this.guide, clock: this.clock, takes: this.takes, player: this.player, video: this.hasVideo });
+    if (scores.every((v) => v === null)) return;
+    const { song, artist, file } = entry;
+    results.add({ song, artist, file, mode: alone ? 'alone' : mode, names: this.singers.map((s) => s.name), scores, together: scorer.together, notes: Boolean(this.guide) });
+    this.after.tally();
+    if (!this.guide && this.step !== null) {
+      const heard = rangeHeard([0, 1].map((i) => (scores[i] >= SUNG_WELL ? scorer.sung[i].filter((m) => m !== null && m !== undefined) : [])), this.step);
+      if (heard) this.songs.learn(entry, heard);
     }
-    if (this.mode === 'duet' && together !== null) return ['That’s the end', `In tune together ${together}% of the time`];
-    const both = [a, b].filter((v) => v !== null);
-    return ['That’s the end', `${Math.round(both.reduce((s, v) => s + v, 0) / both.length)}% between you`];
   }
 
   async #stayAwake() {
@@ -312,16 +401,19 @@ export class Stage {
     this.#plan();
   }
 
-  #afresh() {
+  #afresh(finder = new KeyFinder()) {
     this.scorer = new Scorer();
     this.battle = new Battle();
-    this.finder = new KeyFinder();
+    this.finder = finder;
     this.powers = new Map(); // by line number
-    this.times = []; // when each moment of the song was played: { at, t }
+    this.clock = new SongClock();
+    this.takes?.forEach((t) => t.stop());
+    this.takes = this.singers.map(() => new Take(this.sound.ctx));
+    this.going = null;
     this.at = 0; // the next line to be marked
     this.now = [null, null];
-    this.verdict = null;
     this.board.reset();
+    $('together').hidden = true;
   }
 
   #findPlace(t) {
@@ -346,12 +438,11 @@ export class Stage {
 
   // A reading from a phone. Works out which moment of the song it was sung to.
   #hear(i, p) {
-    if (!this.playing || $('singing').hidden) return;
-    const at = p.t - (this.singers[i].micMs ?? MIC_LATE) - levels.get().timing;
-    const n = this.times.findLastIndex((x) => x.at <= at);
-    const then = this.times[n];
-    if (!then || at - then.at > 120) return;
-    this.scorer.add(i, then.t + (at - then.at) / 1000, p.m);
+    if (this.practice.on) return this.practice.hear(i, p);
+    if (!this.playing || !isShown('singing')) return;
+    const t = this.clock.songAt(sungAt(this.singers[i], p));
+    if (t === null) return;
+    this.scorer.add(i, t, p.m);
     if (p.m !== null && !this.guide) this.finder.sung(p.m, 0.0107);
   }
 
@@ -359,7 +450,7 @@ export class Stage {
   #judge(t) {
     const { key } = this.finder;
     for (let line; (line = this.line(this.at)) && this.scorer.isDone(line, t); this.at++) {
-      if (!this.plan && line.start > (this.times.at(-1)?.t ?? 0)) break;
+      if (!this.plan && line.start > (this.clock.last?.t ?? 0)) break;
       const done = this.scorer.finish(line, { key, step: this.step ?? 0, power: this.powers.get(this.at) ?? null });
       if (this.mode !== 'battle' || this.alone) continue;
       const coming = [...this.powers.keys()].some((n) => n > this.at);
@@ -375,22 +466,34 @@ export class Stage {
   /* ---------- drawing ---------- */
 
   #frame() {
-    this.drawing = !$('singing').hidden;
+    this.drawing = this.opened;
     if (!this.drawing) return;
     requestAnimationFrame(() => this.#frame());
-    if (this.stopped || !this.player) return;
+    this.#place();
+    if (!this.player) return;
     const now = performance.now();
+    if (this.practice.on) return this.practice.frame(now, this.late.now(this.singers));
+    if (isShown('after')) return this.after.frame(now);
+    const { playing } = this.player;
+    this.takes.forEach((take, i) => {
+      if (playing) take.follow(this.singers[i].source);
+      take.on = playing && isShown('singing');
+    });
+    if (this.stopped || !isShown('singing')) return;
     const time = this.player.time;
-    const last = this.times.at(-1);
+    if (this.going) {
+      if (playing) this.going.since ??= now;
+      if (!playing || (Math.abs(time - this.going.t) > 2 && now - this.going.since < 5000)) return;
+      this.going = null;
+    }
+    const { last } = this.clock;
     if (last && time < last.t - 1) {
       this.scorer.back(time);
       this.battle = new Battle();
-      this.times = [];
       this.#findPlace(time);
     }
-    if (this.player.playing) {
-      this.times.push({ at: now, t: time });
-      if (this.times.length > 400) this.times.shift();
+    if (playing) {
+      this.clock.mark(now, time);
       this.scorer.play(time);
       this.#listen(now);
     }
@@ -541,7 +644,9 @@ export class Stage {
   }
 
   paint() {
-    if ($('singing').hidden) return;
+    this.practice.paint();
+    this.after.paint();
+    if (!isShown('singing') || !this.entry) return;
     if (this.alone && !this.#oneHere() && !this.over) { // someone has joined in
       this.alone = false;
       this.mode = this.entry.mode ?? 'duet';
@@ -562,13 +667,11 @@ export class Stage {
     if (!stopped) return;
 
     const next = this.songs.next();
-    const [title, note] = over && !this.failed ? (this.verdict ?? ['That’s the end', '']) : [this.failed || 'Paused', ''];
-    setText($('paused-title'), title);
-    setText($('paused-note'), note);
+    setText($('paused-title'), this.failed || 'Paused');
     setText($('carry-on'), over ? `Next: ${next?.song}` : 'Carry on singing');
     $('carry-on').hidden = over && !next;
-    setText($('again'), over ? 'Sing it again' : 'Start again');
-    $('again').hidden = Boolean(this.failed);
+    $('again').hidden = $('practise-this').hidden = Boolean(this.failed);
+    $('practise-this').disabled = !this.player || !this.#lineToPractise(this.player.time);
     $('another').classList.toggle('main', over && !next);
     $('hear').setAttribute('aria-checked', String(this.sound.speakers.on));
     setText($('pause-key-note'), entry.file ? 'Moves the music, not its speed' : this.keys.length > 1 ? 'Changing it restarts the song' : 'Only one found for this song');

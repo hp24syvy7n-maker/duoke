@@ -1,5 +1,5 @@
 // Two kinds of music, one set of controls: a YouTube video, or a file of your own.
-// Each has play, pause, seek, time, length, volume and stop, and calls
+// Each has play, pause, seek, time, length, volume, rate and stop, and calls
 // on.state('playing' | 'paused' | 'waiting'), on.end() and on.trouble(message).
 
 let api = null;
@@ -28,6 +28,7 @@ export class YouTubePlayer {
     this.on = on;
     this.playing = false;
     this.known = { time: 0, at: 0 };
+    this.speed = 1;
     const spot = document.createElement('div');
     place.replaceChildren(spot);
     this.ready = youtubeApi().then((YT) => new Promise((done) => {
@@ -60,7 +61,7 @@ export class YouTubePlayer {
     const said = this.player?.getCurrentTime?.() ?? 0;
     const now = performance.now();
     if (!this.playing) return said;
-    const counted = this.known.time + (now - this.known.at) / 1000;
+    const counted = this.known.time + ((now - this.known.at) / 1000) * this.speed;
     if (said !== this.known.said) {
       // A small difference is the reading being a little old. A big one is a jump.
       const off = said - counted;
@@ -76,6 +77,8 @@ export class YouTubePlayer {
   pause() { this.held = true; this.player?.pauseVideo?.(); }
   seek(t) { this.player?.seekTo?.(t, true); this.known = { time: t, at: performance.now() }; }
   set volume(v) { this.wanted = v; this.player?.setVolume?.(v); }
+  /** 1 is normal speed. YouTube has its own slower speeds. */
+  set rate(v) { this.speed = v; this.player?.setPlaybackRate?.(v); }
   stop() { this.stopped = true; this.playing = false; this.player?.destroy?.(); this.player = null; }
 }
 
@@ -125,11 +128,12 @@ export class FilePlayer {
   }
 
   get playing() { return !this.media.paused && !this.media.ended; }
-  get time() { return Math.max(0, this.media.currentTime - (this.steps ? this.lag : 0) - (this.ctx.outputLatency || 0)); }
+  get time() { return Math.max(0, this.media.currentTime - ((this.steps ? this.lag : 0) + (this.ctx.outputLatency || 0)) * this.media.playbackRate); }
   get length() { return Number.isFinite(this.media.duration) ? this.media.duration : 0; }
   play() { this.held = false; this.media.play().catch(() => {}); }
   pause() { this.held = true; this.media.pause(); }
   seek(t) { this.media.currentTime = t; }
+  set rate(v) { this.media.playbackRate = v; }
   set volume(v) { this.gain.gain.setTargetAtTime((v / 100) ** 2, this.ctx.currentTime, 0.02); }
   stop() {
     this.stopped = true;

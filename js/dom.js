@@ -18,6 +18,8 @@ const SHAPES = {
   minus: 'M5 12h14',
   tick: 'M5 12.5l4.5 4.5L19 7.5',
   close: 'M6 6l12 12M18 6L6 18',
+  play: 'M8 5.5v13l10.5-6.5z',
+  halt: 'M7 7h10v10H7z',
 };
 export function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

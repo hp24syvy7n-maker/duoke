@@ -2,7 +2,10 @@
 import { Listener, NOTE_MIDI, probe } from './delay.js';
 import { $, setText as set } from './dom.js';
 import { newCode, peerId, peerOptions, quickSound, tap } from './link.js';
+import { History } from './history.js';
 import { Live, nameOf } from './live.js';
+import { Ranging } from './ranging.js';
+import { show } from './screens.js';
 import { Singer } from './singer.js';
 import { Songs } from './songs.js';
 import { Speakers } from './speakers.js';
@@ -21,14 +24,17 @@ let squealUntil = 0;
 let triedSpeakers = false;
 
 const sound = { get ctx() { return ctx; }, get speakers() { return speakers; } };
-const songs = new Songs({ singers, sing: (entry) => { show('singing'); stage.open(entry); } });
-const stage = new Stage({ singers, sound, songs, leave: () => goTo('choosing') });
+const songs = new Songs({
+  singers,
+  sing: (entry) => stage.open(entry),
+  checkVoices: () => ranging.open(() => goTo('choosing')),
+  seeAll: () => history.open(() => goTo('choosing')),
+});
+const stage = new Stage({ singers, sound, songs, leave: () => goTo('choosing'), seeAll: (back) => history.open(back) });
+const history = new History({ singers, choose: (song) => { stage.leaveFor(() => goTo('choosing')); songs.pick(song); } });
+const ranging = new Ranging({ singers });
 
 /* ---------- screens ---------- */
-
-function show(screen) {
-  for (const id of ['joining', 'testing', 'choosing', 'singing']) $(id).hidden = id !== screen;
-}
 
 async function goTo(screen) {
   if (screen !== 'joining') await soundOn();
@@ -351,6 +357,7 @@ function paint() {
   live?.names();
   songs.people();
   stage.paint();
+  ranging.paint();
   $('start').disabled = !singers.some((s) => s.here);
   $('choose').classList.toggle('main', singers.some((s) => s.here));
   $('measure').disabled = measuring;
