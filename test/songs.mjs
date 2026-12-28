@@ -1,11 +1,12 @@
 // node test/songs.mjs search | video | file
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { hzToMidi, detect } from '../js/pitch.js';
 import { pretend } from './pretend.mjs';
-import { OUT, room, voice, wait, wav } from './room.mjs';
+import { band, OUT, room, voice, wait, wav } from './room.mjs';
 
 const which = process.argv[2];
-const r = await room({ port: { search: 8141, video: 8142, file: 8143 }[which] + Number(process.env.WIDE ? 10 : 0), tag: which + (process.env.WIDE ?? ''), phones: which === 'search' ? 0 : 2, bleed: which === 'file' ? 12 : 0 });
+const r = await room({ port: { search: 8141, video: 8142, file: 8143 }[which] + Number(process.env.WIDE ? 10 : 0), tag: which + (process.env.WIDE ?? ''), phones: which === 'search' ? 0 : 2, bleed: { file: 12, video: 22 }[which] ?? 0 });
 const { laptop } = r;
 laptop.setDefaultTimeout(8000);
 const text = (id) => laptop.textContent(id);
@@ -32,7 +33,7 @@ const tests = {
   async search() {
     const asked = await pretend(laptop);
     await laptop.click('#choose');
-    assert.equal((await rows()).length, 8, 'starts with a few songs');
+    assert.equal((await rows()).length, 9, 'starts with a few songs');
     await laptop.screenshot({ path: OUT + (process.env.WIDE ?? '') + 'songs-start.png' });
     await search('duets');
     await laptop.waitForSelector('#key-panel:not([hidden])');
@@ -93,15 +94,18 @@ const tests = {
     await shows('#list', 'Summer Nights');
     await laptop.click('#list li:nth-child(7) .round');
     await laptop.click('#list li:nth-child(2) .pick');
+    await laptop.click('#modes [value=battle]');
     await laptop.click('#sing');
     await laptop.waitForFunction(() => window.players?.length === 2 && window.players[1].s === 1);
     assert.equal(await laptop.evaluate(() => window.players.at(-1).o.videoId), 'pressure3__', 'skips a video that won’t play');
     assert.equal(await laptop.isVisible('#words'), false, 'a karaoke video shows its own words');
+    r.fromLaptop(wav('video-band.wav', band({ sampleRate: 24000, seconds: 40, chords: [[55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55]] }), 24000));
+    await wait(4000);
     singAlong();
-    await laptop.waitForFunction(() => [0, 1].every((i) => /\d/.test(document.getElementById(`sing-note${i}`).textContent)));
+    await laptop.waitForFunction(() => [0, 1].every((i) => /\d/.test(document.getElementById(`sing-value${i}`).textContent)));
     await wait(1500);
     const box = await (await laptop.$('#player')).boundingBox();
-    console.log('video', Math.round(box.width), 'x', Math.round(box.height), await text('#sing-time'), await text('#sing-note0'), await text('#sing-note1'));
+    console.log('video', Math.round(box.width), 'x', Math.round(box.height), await text('#sing-time'), await text('#sing-value0'), await text('#sing-value1'));
     assert.ok(box.width >= 480 && box.height >= 270);
     await laptop.screenshot({ path: OUT + (process.env.WIDE ?? '') + 'songs-video.png' });
 
@@ -137,8 +141,8 @@ const tests = {
     assert.equal(await laptop.isVisible('#paused'), false);
 
     await laptop.evaluate(() => window.players.at(-1).finish());
-    await shows('#paused-title', 'That’s the end');
-    assert.equal(await text('#carry-on'), 'Next: Summer Nights');
+    await shows('#carry-on', 'Next: Summer Nights');
+    assert.equal(await text('#paused-title'), 'That’s the end', 'nobody wins a song that has only just started');
     await laptop.screenshot({ path: OUT + (process.env.WIDE ?? '') + 'songs-end.png' });
     await laptop.click('#carry-on');
     await shows('#sing-song', 'Summer Nights');
@@ -171,11 +175,12 @@ const tests = {
     const before = await pitchOut();
     singAlong();
     await wait(1200);
-    const alone = [await text('#sing-note0'), await text('#sing-note1')];
+    const alone = [await text('#sing-value0'), await text('#sing-value1')];
     await wait(3000);
     await laptop.screenshot({ path: OUT + (process.env.WIDE ?? '') + 'songs-file-singing.png' });
     await laptop.click('#pause');
-    for (let i = 0; i < 2; i++) await laptop.click('#pause-key button[aria-label="Lower key"]');
+    // Two presses at once, as fast as anyone could.
+    await laptop.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector('#pause-key button[aria-label="Lower key"]').click(); });
     assert.equal(await text('#pause-key .value'), '2 lower');
     const at = await text('#sing-time');
     await laptop.click('#carry-on');
@@ -197,8 +202,28 @@ const tests = {
     await laptop.fill('#name-song', 'Something else');
     await laptop.press('#name-song', 'Tab');
     await shows('#panel-note', 'No words found');
-    await laptop.click('#list li .quiet');
-    await laptop.waitForSelector('#list li', { state: 'detached' });
+    // A notes file for a song that's already here, then a song and its notes added together.
+    const sheet = '#TITLE:Up And Down\n#ARTIST:Nobody\n#BPM:300\n#GAP:1000\n: 0 18 12 Up\n: 20 18 14  and\n: 40 18 12  down\n- 60\n: 64 18 11 Down\n: 84 30 9  again\nE\n';
+    const txt = { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from(sheet) };
+    await laptop.setInputFiles('#add-notes', { ...txt, buffer: Buffer.from('a shopping list') });
+    await shows('#panel-note', 'isn’t an UltraStar');
+    await laptop.setInputFiles('#add-notes', txt);
+    await shows('#panel-note', 'words and notes');
+    await shows('#list', 'Has notes');
+    assert.equal(await laptop.isVisible('#notes-field'), false);
+    await laptop.setInputFiles('#add-files', [{ name: 'up.wav', mimeType: 'audio/wav', buffer: readFileSync(wav('up.wav', tone.subarray(0, 48000 * 9))) }, { ...txt, name: 'up.txt' }]);
+    await shows('#chosen-song', 'Up And Down');
+    assert.equal((await rows()).length, 2);
+    await laptop.click('#sing');
+    await shows('#line-now', 'Up and down');
+    await wait(1500);
+    await laptop.screenshot({ path: OUT + (process.env.WIDE ?? '') + 'songs-notes.png' });
+    await laptop.click('#pause');
+    await laptop.click('#another');
+    for (let n = 2; n; n--) {
+      await laptop.click('#list li:first-child .quiet');
+      await laptop.waitForFunction((k) => document.querySelectorAll('#list li').length === k, n - 1);
+    }
   },
 };
 

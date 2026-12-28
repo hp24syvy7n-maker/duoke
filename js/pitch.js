@@ -16,7 +16,7 @@ const QUIETEST_MUSIC_DB = -42; // until the singer has been heard
 export const hzToMidi = (hz) => 69 + 12 * Math.log2(hz / 440);
 export const midiToHz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
-const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+export const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export function noteName(midi) {
   const n = Math.round(midi);
   return NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);

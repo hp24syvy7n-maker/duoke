@@ -84,6 +84,8 @@ export async function room({ port, tag = 'a', airMs = 20, phones = 2, realServic
   return {
     laptop, link, join, open, base,
     sing: (i, file) => singing.push(spawn('paplay', [`--device=${mics[i]}`, file], { stdio: 'ignore' })),
+    /** Plays a file out of the laptop, as a video would. */
+    fromLaptop: (file) => singing.push(spawn('paplay', [`--device=speaker_${tag}`, file], { stdio: 'ignore' })),
     /** Records what comes out of the laptop. */
     async hear(seconds) {
       const rec = spawn('parec', ['-d', `speaker_${tag}.monitor`, '--format=float32le', '--rate=48000', '--channels=1', '--latency-msec=20']);
@@ -104,3 +106,17 @@ export async function room({ port, tag = 'a', airMs = 20, phones = 2, realServic
   };
 }
 export { voice, VOWELS };
+
+/** A simple band: a chord every two seconds, played twice a second, and a drum. */
+export function band({ sampleRate = 48000, seconds, chords }) {
+  return Float32Array.from({ length: seconds * sampleRate }, (_, i) => {
+    const t = i / sampleRate;
+    const chord = chords[Math.floor(t / 2) % chords.length];
+    const beat = t % 0.5;
+    let x = beat < 0.05 ? 0.12 * (Math.random() * 2 - 1) * (1 - beat / 0.05) : 0;
+    [...chord, chord[0] - 12].forEach((m, k) => {
+      for (const h of [1, 2, 3]) x += (0.09 / h) * Math.exp(-beat * 2.5) * Math.sin(2 * Math.PI * h * 440 * 2 ** ((m - 69) / 12) * t + k);
+    });
+    return x;
+  });
+}

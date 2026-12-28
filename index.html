@@ -52,7 +52,7 @@
       <button type="button" value="files" aria-pressed="false">My own files</button>
     </div>
     <div class="results">
-      <div id="own-files" hidden><label class="button">Add songs from this laptop<input id="add-files" class="unseen" type="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac" multiple></label></div>
+      <div id="own-files" hidden><label class="button">Add songs from this laptop<input id="add-files" class="unseen" type="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.flac,.txt" multiple></label></div>
       <section id="key-panel" hidden aria-labelledby="key-title">
         <h2 id="key-title">Connect YouTube search</h2>
         <p>Searching YouTube needs a free key from Google. It takes a few minutes, once, and you don’t need to pay for anything.</p>
@@ -75,8 +75,11 @@
     <div id="chosen" hidden>
       <div class="title"><h2 id="chosen-song"></h2><p id="chosen-artist"></p></div>
       <form id="names" hidden><label>Song<input id="name-song" autocomplete="off" spellcheck="false"></label><label>Artist<input id="name-artist" autocomplete="off" spellcheck="false"></label></form>
+      <div class="field"><h3>How to sing it</h3>
+        <div id="modes" class="pieces" role="group" aria-label="How to sing it"><button type="button" value="duet">Duet</button><button type="button" value="battle">Battle</button><button type="button" value="relay">Relay</button></div>
+        <p id="mode-note"></p><button id="who-starts" type="button" class="plain"></button></div>
       <div id="key-field" class="field"><h3>Key</h3><div id="key-step"></div><button id="other-keys" type="button" class="plain">Find other keys</button></div>
-      <div class="field"><p id="panel-note" role="status"></p><button id="other-video" type="button" class="plain" hidden>Try another video</button></div>
+      <div class="field"><p id="panel-note" role="status"></p><button id="other-video" type="button" class="plain" hidden>Try another video</button><label id="notes-field" class="plain">Add a notes file<input id="add-notes" class="unseen" type="file" accept=".txt,text/plain"></label></div>
       <button id="sing" class="main" type="button">Sing</button>
     </div>
     <p id="not-chosen">Pick a song to sing it, or press + to line it up.</p>
@@ -90,25 +93,26 @@
 </main>
 <main id="singing" hidden>
   <div class="top">
-    <div class="voice"><h2 id="sing-name0"></h2><p class="note" id="sing-note0">–</p><p id="sing-status0"></p></div>
+    <div class="voice" id="sing-voice0"><h2 id="sing-name0"></h2><p class="note"><span id="sing-value0">–</span><span class="unit" id="sing-unit0"></span></p><p class="how" id="sing-status0"></p><p class="power" id="sing-power0" role="status"></p></div>
     <div id="player"></div>
-    <div class="voice"><h2 id="sing-name1"></h2><p class="note" id="sing-note1">–</p><p id="sing-status1"></p></div>
+    <div class="voice" id="sing-voice1"><h2 id="sing-name1"></h2><p class="note"><span id="sing-value1">–</span><span class="unit" id="sing-unit1"></span></p><p class="how" id="sing-status1"></p><p class="power" id="sing-power1" role="status"></p></div>
   </div>
   <canvas id="lines" role="img" aria-label="Live pitch: a line for each voice against note names"></canvas>
-  <div id="words" hidden><p id="line-now"></p><p id="line-next"></p></div>
-  <div id="line-start" hidden><p>Press Enter when you hear <b id="first-line"></b></p><button id="starts-now" type="button">It starts now</button></div>
+  <div id="words" hidden><div><p id="line-who"></p><p id="line-now"></p></div><p id="line-next"></p></div>
+  <div id="line-start" hidden><p>Press Enter as the first line starts: <b id="first-line"></b></p><button id="starts-now" type="button">It starts now</button><button id="no-start" type="button" class="plain">Skip</button></div>
   <footer>
     <p class="name"><b id="sing-song"></b> <span id="sing-artist"></span></p>
-    <p id="sing-trouble" role="status"></p>
+    <div class="middle-foot"><p id="sing-trouble" role="status"></p><p id="together">Together<span class="meter"><span id="together-bar"></span></span><b id="together-value"></b></p></div>
     <p class="time"><span id="sing-time"></span><button id="pause" type="button" class="round" aria-label="Pause"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button></p>
   </footer>
   <div id="paused" hidden>
-    <h1 id="paused-title">Paused</h1>
+    <div><h1 id="paused-title">Paused</h1><p id="paused-note"></p></div>
     <div class="settings">
       <section><h2>Music</h2><p>How loud the song plays</p><div><input id="music" type="range" min="0" max="100" aria-label="How loud the music is"></div></section>
-      <section><h2 id="hear-label">Voices through speakers</h2><p>Hear yourselves over the music</p><div><button id="hear" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="hear-label"><span></span></button><input id="hear-volume" type="range" min="0" max="100" aria-label="How loud the voices are"></div></section>
+      <section><h2 id="hear-label">Your voices</h2><p>Hear them from the laptop</p><div><button id="hear" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="hear-label"><span></span></button><input id="hear-volume" type="range" min="0" max="100" aria-label="How loud the voices are"></div></section>
       <section><h2>Key</h2><p id="pause-key-note"></p><div id="pause-key"></div></section>
       <section><h2 id="words-label">Words</h2><p id="words-note"></p><div><button id="words-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="words-label"><span></span></button><button id="words-again" type="button">Set the start</button></div></section>
+      <section id="timing"><h2>Voice timing</h2><p>For when your lines run late</p><div class="steps"><button id="timing-less" type="button" class="round" aria-label="Later"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="value" id="timing-value" aria-live="polite"></span><button id="timing-more" type="button" class="round" aria-label="Earlier"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div></section>
     </div>
     <div class="choices"><button id="carry-on" class="main" type="button">Carry on singing</button><button id="again" type="button">Start again</button><span></span><button id="another" type="button">Choose another song</button></div>
   </div>

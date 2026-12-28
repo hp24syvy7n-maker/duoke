@@ -1,12 +1,15 @@
 // The song screen: search, filters, keys and the up next list.
+import { DAISY, daisyFile, daisyLines } from './daisy.js';
 import { $, clock, el, FILE_KEYS, icon, keyPicker, setText, sync } from './dom.js';
 import { nameOf } from './live.js';
-import { files, sung, upNext, youtubeKey } from './store.js';
+import { decode, readUltraStar } from './notes.js';
+import { files, levels, sung, tunes, upNext, youtubeKey } from './store.js';
 import { groupSongs, keysOf, readTitle, tokens } from './titles.js';
 import { findWords } from './words.js';
 import { checkKey, describe, searchYouTube, videoIn } from './youtube.js';
 
 const STARTERS = [
+  DAISY,
   ['Shallow', 'Lady Gaga & Bradley Cooper'],
   ['Islands in the Stream', 'Kenny Rogers & Dolly Parton'],
   ['Under Pressure', 'Queen & David Bowie'],
@@ -15,9 +18,16 @@ const STARTERS = [
   ['A Whole New World', 'Peabo Bryson & Regina Belle'],
   ['Die With A Smile', 'Lady Gaga & Bruno Mars'],
   ['I Got You Babe', 'Sonny & Cher'],
-].map(([song, artist]) => ({ song, artist, duet: true }));
+].map((s) => (Array.isArray(s) ? { song: s[0], artist: s[1], duet: true } : s));
+
+const MODES = {
+  duet: 'A part each, and some lines together',
+  battle: 'Best score wins, with power-ups',
+  relay: 'Pass the song back and forth',
+};
 
 const ORIGINAL = FILE_KEYS.findIndex((k) => k.step === 0);
+const tuneId = (s) => [...tokens(s.song, s.artist)].sort().join(' ');
 const fromFile = ({ id, song, artist, seconds }) => ({ file: id, song, artist, seconds });
 
 export class Songs {
@@ -26,6 +36,9 @@ export class Songs {
     this.singers = singers;
     this.sing = sing;
     this.turn = 0; // whose pick is next
+    this.mode = levels.get().mode;
+    this.first = 0; // who starts
+    this.tunes = new Map(); // songs with notes to follow, by tuneId
     this.rows = new WeakMap(); // the list's rows, by song
     this.loose = new Map(); // files that didn't fit in the browser's storage
     this.filter = 'all';
@@ -47,10 +60,20 @@ export class Songs {
     $('sing').addEventListener('click', () => this.chosen && this.start(this.entry()));
     $('other-keys').addEventListener('click', () => this.findKeys());
     $('other-video').addEventListener('click', () => this.otherVideo());
+    $('modes').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      this.mode = b.value;
+      levels.set({ mode: b.value });
+      this.paint();
+    });
+    $('who-starts').addEventListener('click', () => { this.first = 1 - this.first; this.paint(); });
+    $('add-notes').addEventListener('change', (e) => this.addNotes(e.target.files[0]).finally(() => (e.target.value = '')));
     $('names').addEventListener('change', () => this.rename());
     $('names').addEventListener('submit', (e) => e.preventDefault());
     $('site').textContent = `${location.origin}/*`;
     files.all().then((all) => { this.own = all.map(fromFile); this.paint(); });
+    tunes.all().then((all) => { for (const t of all) this.tunes.set(t.id, t.lines); this.paint(); });
     this.paint();
   }
 
@@ -102,7 +125,7 @@ export class Songs {
   }
 
   async #words(s) {
-    if (s.timed !== undefined) return;
+    if (s.timed !== undefined || this.notesOf(s)) return;
     try {
       const found = await findWords({ song: s.song, artist: s.artist, seconds: s.seconds || s.takes?.[0]?.seconds });
       s.timed = Boolean(found);
@@ -124,6 +147,7 @@ export class Songs {
   }
 
   async choose(s) {
+    if (s.file === DAISY.file) daisyFile(); // takes a moment to make, so start now
     this.chosen = s;
     this.panelNote = '';
     const reset = () => {
@@ -204,22 +228,50 @@ export class Songs {
   /* ---------- your own files ---------- */
 
   async addFiles(list) {
-    for (const file of list) {
+    const sheets = (await Promise.all(list.filter((f) => /\.txt$/i.test(f.name)).map(async (f) => ({ name: f.name, ...readUltraStar(decode(await f.arrayBuffer())) })))).filter((s) => s.lines);
+    const songs = list.filter((f) => !/\.txt$/i.test(f.name));
+    for (const file of songs) {
       const read = readTitle(file.name.replace(/\.\w+$/, '').replace(/_/g, ' '));
+      const bare = (n) => n.replace(/\.\w+$/, '').toLowerCase();
+      const sheet = sheets.find((s) => s.audio.toLowerCase() === file.name.toLowerCase() || bare(s.name) === bare(file.name)) ?? (sheets.length === 1 && songs.length === 1 ? sheets[0] : null);
+      if (sheet?.title) Object.assign(read, { song: sheet.title, artist: sheet.artist });
       const entry = { id: `${file.name}|${file.size}`, song: capitals(read.song), artist: capitals(read.artist), file, seconds: await lengthOf(file) };
       this.loose.delete(entry.id);
       await files.add(entry).catch(() => {
         this.loose.set(entry.id, entry);
         this.fileNote = 'There isn’t room to keep that file, so it will be here only until you close this page.';
       });
+      if (sheet) await this.#keepNotes(entry, sheet.lines);
       this.own = [fromFile(entry), ...this.own.filter((f) => f.file !== entry.id)];
     }
     this.filter = 'files';
-    if (list.length) this.choose(this.own[0]);
+    if (songs.length) this.choose(this.own[0]);
     this.paint();
   }
 
+  /** An UltraStar file for the chosen song, so there are notes to follow. */
+  async addNotes(file) {
+    const s = this.chosen;
+    if (!file || !s) return;
+    const sheet = readUltraStar(decode(await file.arrayBuffer()));
+    if (sheet) await this.#keepNotes(s, sheet.lines);
+    this.panelNote = sheet ? '' : 'That isn’t an UltraStar notes file.';
+    this.paint();
+  }
+
+  async #keepNotes(s, lines) {
+    const id = tuneId(s);
+    this.tunes.set(id, lines);
+    await tunes.add({ id, lines }).catch(() => {});
+  }
+
+  /** The song's lines with their notes, or null. */
+  notesOf(s) {
+    return s.file === DAISY.file ? daisyLines() : (this.tunes.get(tuneId(s)) ?? null);
+  }
+
   async fileOf(id) {
+    if (id === DAISY.file) return daisyFile();
     return (this.loose.get(id) ?? (await files.get(id).catch(() => null)))?.file ?? null;
   }
 
@@ -227,9 +279,11 @@ export class Songs {
   async rename() {
     const s = this.chosen;
     if (!s?.file) return;
+    const notes = this.notesOf(s);
     s.song = $('name-song').value.trim() || s.song;
     s.artist = $('name-artist').value.trim();
     s.timed = undefined;
+    if (notes) await this.#keepNotes(s, notes);
     this.paint();
     const record = this.loose.get(s.file) ?? (await files.get(s.file).catch(() => null));
     if (record && !this.loose.has(s.file)) await files.add({ ...record, song: s.song, artist: s.artist }).catch(() => {});
@@ -257,7 +311,7 @@ export class Songs {
   /* ---------- up next ---------- */
 
   entry(s = this.chosen, keyAt = this.keyAt) {
-    const base = { uid: crypto.randomUUID(), song: s.song, artist: s.artist, by: this.queue.length ? 1 - this.queue.at(-1).by : this.turn };
+    const base = { uid: crypto.randomUUID(), song: s.song, artist: s.artist, mode: this.mode, first: this.first, by: this.queue.length ? 1 - this.queue.at(-1).by : this.turn };
     if (s.file) return { ...base, file: s.file, seconds: s.seconds, step: FILE_KEYS[s === this.chosen ? keyAt : ORIGINAL].step };
     const keys = keysOf(s.takes ?? []);
     const key = s === this.chosen ? keys[keyAt] : keys.find((k) => k.step === 0) ?? keys[0];
@@ -290,7 +344,7 @@ export class Songs {
 
   #list() {
     if (this.filter === 'files') return this.own;
-    if (this.filter === 'before') return (this.before ??= sung.get()).filter((s) => !s.file || this.own.some((f) => f.file === s.file));
+    if (this.filter === 'before') return (this.before ??= sung.get()).filter((s) => !s.file || s.file === DAISY.file || this.own.some((f) => f.file === s.file));
     const list = this.results ?? STARTERS;
     return this.filter === 'duets' ? list.filter((s) => s.duet) : list;
   }
@@ -334,13 +388,15 @@ export class Songs {
     const keys = !s.file && s.takes ? keysOf(s.takes).length : 0;
     const under = s.artist || (s.file ? 'Your file' : s.takes?.[0]?.channel ?? '');
     const seconds = s.seconds || s.takes?.[0]?.seconds;
-    const tag = s.timed === false ? (s.file ? 'No words' : 'Video only') : '';
-    const looks = JSON.stringify([on, s.song, under, keys, seconds, tag, this.filter === 'files']);
+    const tune = s.file === DAISY.file || this.tunes.has(tuneId(s));
+    const tag = s.timed === false && !tune ? (s.file ? 'No words' : 'Video only') : '';
+    const looks = JSON.stringify([on, s.song, under, keys, seconds, tag, tune, this.filter === 'files']);
     const before = this.rows.get(s);
     if (before?.looks === looks) return before.node;
     const node = el('li', { class: on ? 'on' : '' },
       el('button', { type: 'button', class: 'pick', 'aria-pressed': String(on), onclick: () => this.choose(s) }, el('b', {}, s.song), el('span', {}, under)),
       keys > 1 && el('span', { class: 'tag key' }, `${keys} keys`),
+      tune && el('span', { class: 'tag tune' }, 'Has notes'),
       tag && el('span', { class: 'tag' }, tag),
       el('span', { class: 'length' }, seconds ? clock(seconds) : ''),
       this.filter === 'files' && el('button', { type: 'button', class: 'round quiet', 'aria-label': `Remove ${s.song} from your files`, onclick: () => this.removeFile(s.file) }, icon('close')),
@@ -360,11 +416,17 @@ export class Songs {
     if (!s) return;
     $('chosen-song').textContent = s.song;
     $('chosen-artist').textContent = s.artist;
-    $('names').hidden = !s.file;
+    const builtIn = s.file === DAISY.file;
+    const tune = builtIn || this.tunes.has(tuneId(s));
+    $('names').hidden = !s.file || builtIn;
     if (s.file && !$('names').contains(document.activeElement)) {
       $('name-song').value = s.song;
       $('name-artist').value = s.artist;
     }
+    for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.value === this.mode));
+    setText($('mode-note'), MODES[this.mode]);
+    $('who-starts').hidden = this.mode === 'battle';
+    setText($('who-starts'), `${nameOf(this.singers[this.first])} starts`);
     const keys = this.#keys();
     const ready = Boolean(s.file || s.takes?.length);
     const takes = keys[this.keyAt]?.takes;
@@ -372,7 +434,8 @@ export class Songs {
     if (ready) keyPicker($('key-step'), { values: keys, at: this.keyAt, change: (at) => { this.keyAt = at; s.keyLabel = keys[at].label; this.paint(); } });
     $('other-keys').hidden = Boolean(s.file) || s.keysSought || !youtubeKey.get();
     $('other-video').hidden = !(takes?.length > 1);
-    $('panel-note').textContent = this.panelNote || (s.file ? fileWords(s.timed) : takes ? `${takes[0].channel}, on YouTube` : '');
+    $('panel-note').textContent = this.panelNote || (builtIn ? 'Comes with Duoke, notes and all' : s.file ? (tune ? 'Has words and notes to follow' : fileWords(s.timed)) : takes ? `${takes[0].channel}, on YouTube` : '');
+    $('notes-field').hidden = !ready || tune;
     $('sing').disabled = !ready;
   }
 
@@ -393,6 +456,7 @@ export class Songs {
     const here = this.singers.filter((x) => x.here).map((x) => x.name);
     setText($('who-is-here'), here.length ? `${here.join(' and ')} ${here.length > 1 ? 'are' : 'is'} in` : 'No phones yet');
     this.#paintQueue();
+    if (this.chosen) setText($('who-starts'), `${nameOf(this.singers[this.first])} starts`);
   }
 }
 

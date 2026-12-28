@@ -53,29 +53,45 @@ export const shifts = {
 };
 
 export const levels = {
-  get: () => ({ music: 70, voices: 60, ...read('levels', {}) }),
+  get: () => ({ music: 70, voices: 60, mode: 'duet', timing: 0, ...read('levels', {}) }),
   set: (v) => write('levels', { ...levels.get(), ...v }),
 };
 
-/* ---------- your own music files ---------- */
+// Every song finished together, newest first, for looking back on.
+export const results = {
+  get: () => read('results', []),
+  add: (r) => write('results', [{ ...r, at: Date.now() }, ...results.get()].slice(0, 500)),
+};
+
+/* ---------- your own music and notes files ---------- */
 
 const db = () => new Promise((done, fail) => {
-  const open = indexedDB.open('duoke', 1);
-  open.onupgradeneeded = () => open.result.createObjectStore('files', { keyPath: 'id' });
-  open.onsuccess = () => done(open.result);
+  const open = indexedDB.open('duoke', 2);
+  open.onupgradeneeded = () => {
+    for (const name of ['files', 'notes']) if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name, { keyPath: 'id' });
+  };
+  open.onsuccess = () => {
+    open.result.onversionchange = () => open.result.close(); // a newer Duoke in another tab
+    done(open.result);
+  };
   open.onerror = () => fail(open.error);
 });
-const inFiles = async (mode, act) => {
-  const store = (await db()).transaction('files', mode).objectStore('files');
+const inside = (name) => async (mode, act) => {
+  const store = (await db()).transaction(name, mode).objectStore(name);
   const req = act(store);
   return new Promise((done, fail) => {
     req.onsuccess = () => done(req.result);
     req.onerror = () => fail(req.error);
   });
 };
-export const files = {
-  all: () => inFiles('readonly', (s) => s.getAll()).catch(() => []),
-  get: (id) => inFiles('readonly', (s) => s.get(id)),
-  add: (entry) => inFiles('readwrite', (s) => s.put(entry)),
-  remove: (id) => inFiles('readwrite', (s) => s.delete(id)),
-};
+function shelf(name) {
+  const use = inside(name);
+  return {
+    all: () => use('readonly', (s) => s.getAll()).catch(() => []),
+    get: (id) => use('readonly', (s) => s.get(id)),
+    add: (entry) => use('readwrite', (s) => s.put(entry)),
+    remove: (id) => use('readwrite', (s) => s.delete(id)),
+  };
+}
+export const files = shelf('files');
+export const tunes = shelf('notes'); // { id: the song and artist, lines }

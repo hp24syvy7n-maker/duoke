@@ -88,10 +88,11 @@ export class FilePlayer {
     this.media.src = this.url;
     this.media.playsInline = true;
     place.replaceChildren(this.media);
+    this.music = ctx.createGain(); // before the volume, so the key can be heard even when it's turned down
     this.gain = ctx.createGain();
-    this.gain.connect(ctx.destination);
+    this.music.connect(this.gain).connect(ctx.destination);
     this.source = ctx.createMediaElementSource(this.media);
-    this.source.connect(this.gain);
+    this.source.connect(this.music);
     this.lag = 0;
     this.media.addEventListener('playing', () => on.state('playing'));
     this.media.addEventListener('pause', () => !this.media.ended && on.state('paused'));
@@ -104,21 +105,23 @@ export class FilePlayer {
   /** Moves the key by this many semitones without changing the speed. */
   async setSteps(steps) {
     this.steps = steps;
-    if (steps && !this.stretch) {
-      const { default: SignalsmithStretch } = await import('../vendor/SignalsmithStretch.mjs');
-      this.stretch = await SignalsmithStretch(this.ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
-      this.stretch.connect(this.gain);
-      this.lag = await this.stretch.latency();
-    }
-    if (this.stopped) return;
+    if (steps) await (this.making ??= this.#makeStretch()); // made once, however fast the button is pressed
+    if (this.stopped || this.steps !== steps) return; // a later press has taken over
     this.source.disconnect();
     if (steps) {
       this.stretch.schedule({ active: true, semitones: steps });
       this.source.connect(this.stretch);
     } else {
       this.stretch?.schedule({ active: false });
-      this.source.connect(this.gain);
+      this.source.connect(this.music);
     }
+  }
+
+  async #makeStretch() {
+    const { default: SignalsmithStretch } = await import('../vendor/SignalsmithStretch.mjs');
+    this.stretch = await SignalsmithStretch(this.ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    this.stretch.connect(this.music);
+    this.lag = await this.stretch.latency();
   }
 
   get playing() { return !this.media.paused && !this.media.ended; }

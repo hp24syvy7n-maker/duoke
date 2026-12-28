@@ -24,6 +24,7 @@ export class Singer {
     this.arrivals = null; // filled only while measuring the delay
     this.voiceMs = null;
     this.lineMs = null;
+    this.micMs = null;
     this.path = null;
     this.pings = [];
     this.behind = [];
@@ -76,14 +77,18 @@ export class Singer {
     const now = performance.now();
     const note = Number.isFinite(m) && m > 20 && m < 110 ? m : null;
     this.level = Number.isFinite(l) ? l : -100;
-    if (this.arrivals) return this.arrivals.push({ at: now, m: note }); // beeps, not singing
     const clock = this.clock;
+    if (this.arrivals) { // beeps, not singing
+      this.arrivals.push({ at: now, m: note, sung: clock && Number.isFinite(t) ? t - clock.offset : null });
+      return;
+    }
     if (!clock || !Number.isFinite(t)) return;
     const sung = t - clock.offset;
     if (sung < now - 3000 || sung > now + 200) return;
     this.behind.push(now - sung);
     if (this.behind.length > 200) this.behind.shift();
     const p = { t: sung, m: note };
+    this.onNote?.(this.slot, p);
     // Pieces can overtake each other on Wi-Fi, so slot each into its place.
     let i = this.points.length;
     while (i > 0 && this.points[i - 1].t > sung) i--;
@@ -105,10 +110,14 @@ export class Singer {
   /** Works out the pitch line's delay from when each test note was played. */
   timeLine(notesPlayedAt, midi) {
     const lags = [];
+    const late = [];
     for (const at of notesPlayedAt) {
       const hit = this.arrivals?.find((a) => a.at > at && a.at < at + 700 && a.m !== null && Math.abs(a.m - midi) < 0.7);
       if (hit) lags.push(hit.at - at);
+      if (hit?.sung) late.push(hit.sung - at);
     }
+    // The microphone's own delay, which scoring allows for.
+    if (late.length >= 3) this.micMs = Math.max(0, Math.min(200, Math.round(median(late))));
     this.lineMs = lags.length >= 3 ? Math.round(median(lags)) : null;
   }
 
